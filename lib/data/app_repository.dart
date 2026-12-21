@@ -366,6 +366,22 @@ class AppRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fetch [count] words from current book for the home Word Constellation visual.
+  Future<List<WordEntry>> fetchConstellationWords({int count = 8}) async {
+    final db = _db;
+    if (db == null) return [];
+    final rows = await db.rawQuery(
+      '''
+      SELECT * FROM words
+      WHERE book_id = ? AND LENGTH(word) BETWEEN 4 AND 12
+      ORDER BY RANDOM()
+      LIMIT ?
+      ''',
+      [_currentBookId, count],
+    );
+    return rows.map(WordEntry.fromMap).toList();
+  }
+
   /// Fetch [count] random distractor meanings from the same book for 4-choice quiz.
   Future<List<String>> fetchDistractorMeanings({
     required int excludeWordId,
