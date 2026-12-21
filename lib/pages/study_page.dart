@@ -90,6 +90,16 @@ class StudyPage extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               LiquidGlassPill(
+                onTap: () => _manualCheckUpdate(context),
+                padding: const EdgeInsets.all(9),
+                child: Icon(
+                  Icons.system_update_rounded,
+                  size: 18,
+                  color: isDark ? AppColors.primaryLight : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              LiquidGlassPill(
                 onTap: () {
                   repo.cycleThemeMode();
                   ScaffoldMessenger.of(context)
@@ -678,37 +688,6 @@ class StudyPage extends StatelessWidget {
                     ),
                   );
                 }).toList(),
-              ),
-              const SizedBox(height: 18),
-              Divider(color: Colors.grey.withOpacity(0.22), height: 1),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: LiquidGlassButton(
-                  borderRadius: 16,
-                  tintColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _manualCheckUpdate(context);
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.system_update_rounded,
-                          size: 18, color: AppColors.primary),
-                      SizedBox(width: 7),
-                      Text(
-                        '检查词迹应用更新',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ),
