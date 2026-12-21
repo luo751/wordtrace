@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,6 +40,15 @@ class UpdateCheckResult {
       UpdateService.isNewerVersion(latest!.version, currentVersion);
 }
 
+class _RouteCandidate {
+  const _RouteCandidate({required this.label, required this.prefix});
+
+  final String label;
+  final String prefix;
+
+  String wrap(String url) => prefix.isEmpty ? url : '$prefix$url';
+}
+
 class UpdateService {
   UpdateService._();
 
@@ -48,19 +58,19 @@ class UpdateService {
   static const String _repoOwner = 'luo751';
   static const String _repoName = 'wordtrace';
 
-  /// Multi-route download prefixes for resilient domestic & global access.
-  static const List<String> _downloadPrefixes = [
-    '', // Direct GitHub release URL
-    'https://ghfast.top/',
-    'https://gh-proxy.com/',
+  static const List<_RouteCandidate> _routes = [
+    _RouteCandidate(label: 'GitHub 直连', prefix: ''),
+    _RouteCandidate(label: '加速线路 A', prefix: 'https://ghfast.top/'),
+    _RouteCandidate(label: '加速线路 B', prefix: 'https://gh-proxy.com/'),
+    _RouteCandidate(label: '加速线路 C', prefix: 'https://ghproxy.net/'),
   ];
 
   static Future<String> getCurrentVersion() async {
     try {
       final v = await _channel.invokeMethod<String>('getAppVersion');
-      return _normalizeVersion(v ?? '2.6.0');
+      return _normalizeVersion(v ?? '3.1.1');
     } catch (_) {
-      return '2.6.0';
+      return '3.1.1';
     }
   }
 
@@ -88,7 +98,7 @@ class UpdateService {
     return cleaned.split('+').first.split('-').first;
   }
 
-  /// Compare semantic versions (e.g. "2.7.0" > "2.6.0").
+  /// Compare semantic versions (e.g. "3.2.0" > "3.1.1").
   static bool isNewerVersion(String latest, String current) {
     final lParts = _normalizeVersion(latest)
         .split('.')
@@ -108,90 +118,198 @@ class UpdateService {
     return false;
   }
 
-  /// Query GitHub Releases latest endpoint with short timeout.
+  /// Race multiple endpoints in parallel to check latest release without waiting for slow timeouts.
   static Future<UpdateCheckResult> checkForUpdate() async {
     final current = await getCurrentVersion();
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 9)
-      ..userAgent = 'WordTrace-Android/$current';
+    final apiUrl =
+        'https://api.github.com/repos/$_repoOwner/$_repoName/releases/latest';
 
-    try {
-      final uri = Uri.parse(
-        'https://api.github.com/repos/$_repoOwner/$_repoName/releases/latest',
-      );
-      final req = await client.getUrl(uri);
-      req.headers.set('Accept', 'application/vnd.github+json');
-      final resp = await req.close().timeout(const Duration(seconds: 12));
+    final candidates = [
+      apiUrl,
+      'https://ghfast.top/$apiUrl',
+      'https://gh-proxy.com/$apiUrl',
+    ];
 
-      if (resp.statusCode == 404) {
-        return UpdateCheckResult(
-          currentVersion: current,
-          errorMessage: '未找到公开的 Release（请确认仓库已设为 Public）',
-        );
-      }
-      if (resp.statusCode != 200) {
-        return UpdateCheckResult(
-          currentVersion: current,
-          errorMessage: '检查更新失败（HTTP ${resp.statusCode}）',
-        );
-      }
+    final completer = Completer<Map<String, dynamic>?>();
+    int remaining = candidates.length;
+    String? lastErr;
 
-      final body = await resp.transform(utf8.decoder).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      final tagName = (data['tag_name'] as String?) ?? '';
-      final version = _normalizeVersion(tagName);
-      final title = (data['name'] as String?) ?? tagName;
-      final notes = (data['body'] as String?) ?? '';
-
-      final assets = (data['assets'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      Map<String, dynamic>? apkAsset;
-      for (final a in assets) {
-        final name = ((a['name'] as String?) ?? '').toLowerCase();
-        if (name.endsWith('.apk') && name.contains('arm64')) {
-          apkAsset = a;
-          break;
+    for (final url in candidates) {
+      _fetchReleaseJson(url, current).then((data) {
+        if (data != null && !completer.isCompleted) {
+          completer.complete(data);
+        } else {
+          remaining--;
+          if (remaining == 0 && !completer.isCompleted) {
+            completer.complete(null);
+          }
         }
-      }
-      apkAsset ??= assets.cast<Map<String, dynamic>?>().firstWhere(
-            (a) => ((a?['name'] as String?) ?? '').toLowerCase().endsWith('.apk'),
-            orElse: () => null,
-          );
+      }).catchError((Object err) {
+        lastErr = err.toString();
+        remaining--;
+        if (remaining == 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      });
+    }
 
-      if (apkAsset == null) {
-        return UpdateCheckResult(
-          currentVersion: current,
-          errorMessage: '最新版本尚未上传 APK 文件',
+    final data = await completer.future.timeout(
+      const Duration(seconds: 7),
+      onTimeout: () => null,
+    );
+
+    if (data == null) {
+      return UpdateCheckResult(
+        currentVersion: current,
+        errorMessage: lastErr?.contains('404') == true
+            ? '未找到公开的 Release（请确认仓库已设为 Public）'
+            : '连接更新服务器超时，请检查网络后重试',
+      );
+    }
+
+    final tagName = (data['tag_name'] as String?) ?? '';
+    final version = _normalizeVersion(tagName);
+    final title = (data['name'] as String?) ?? tagName;
+    final notes = (data['body'] as String?) ?? '';
+
+    final assets = (data['assets'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+    Map<String, dynamic>? apkAsset;
+    for (final a in assets) {
+      final name = ((a['name'] as String?) ?? '').toLowerCase();
+      if (name.endsWith('.apk') && name.contains('arm64')) {
+        apkAsset = a;
+        break;
+      }
+    }
+    apkAsset ??= assets.cast<Map<String, dynamic>?>().firstWhere(
+          (a) => ((a?['name'] as String?) ?? '').toLowerCase().endsWith('.apk'),
+          orElse: () => null,
         );
-      }
 
+    if (apkAsset == null) {
       return UpdateCheckResult(
         currentVersion: current,
-        latest: AppReleaseInfo(
-          tagName: tagName,
-          version: version,
-          title: title,
-          notes: notes.trim(),
-          apkUrl: (apkAsset['browser_download_url'] as String?) ?? '',
-          apkName: (apkAsset['name'] as String?) ?? 'wordtrace-update.apk',
-          apkSize: (apkAsset['size'] as int?) ?? 0,
-        ),
+        errorMessage: '最新版本尚未上传 APK 文件',
       );
-    } catch (_) {
-      return UpdateCheckResult(
-        currentVersion: current,
-        errorMessage: '连接 GitHub 超时，请检查网络后重试',
-      );
+    }
+
+    return UpdateCheckResult(
+      currentVersion: current,
+      latest: AppReleaseInfo(
+        tagName: tagName,
+        version: version,
+        title: title,
+        notes: notes.trim(),
+        apkUrl: (apkAsset['browser_download_url'] as String?) ?? '',
+        apkName: (apkAsset['name'] as String?) ?? 'wordtrace-update.apk',
+        apkSize: (apkAsset['size'] as int?) ?? 0,
+      ),
+    );
+  }
+
+  static Future<Map<String, dynamic>?> _fetchReleaseJson(
+    String url,
+    String currentVersion,
+  ) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5)
+      ..userAgent = 'WordTrace-Android/$currentVersion';
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('Accept', 'application/vnd.github+json');
+      final resp = await req.close().timeout(const Duration(seconds: 6));
+      if (resp.statusCode == 404) {
+        throw const HttpException('404');
+      }
+      if (resp.statusCode != 200) return null;
+      final body = await resp.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic> && decoded.containsKey('tag_name')) {
+        return decoded;
+      }
+      return null;
     } finally {
       client.close(force: true);
     }
   }
 
-  /// Download APK trying direct GitHub first, then domestic acceleration mirrors.
+  /// Probe all download routes in parallel (HEAD/Range 0-0) and return the
+  /// fastest reachable route first, followed by remaining fallbacks.
+  static Future<List<({_RouteCandidate route, int latencyMs})>>
+      _probeAndRankRoutes(String apkUrl) async {
+    final results = <({_RouteCandidate route, int latencyMs})>[];
+    final firstWinner = Completer<({_RouteCandidate route, int latencyMs})?>();
+    int remaining = _routes.length;
+
+    for (final route in _routes) {
+      _probeSingleRoute(route, apkUrl).then((ms) {
+        if (ms != null) {
+          final entry = (route: route, latencyMs: ms);
+          results.add(entry);
+          if (!firstWinner.isCompleted) {
+            firstWinner.complete(entry);
+          }
+        }
+        remaining--;
+        if (remaining == 0 && !firstWinner.isCompleted) {
+          firstWinner.complete(null);
+        }
+      });
+    }
+
+    // Wait only until the fastest reachable route answers (or 3.5s max)
+    final winner = await firstWinner.future.timeout(
+      const Duration(milliseconds: 3500),
+      onTimeout: () => null,
+    );
+
+    final ordered = <({_RouteCandidate route, int latencyMs})>[];
+    if (winner != null) {
+      ordered.add(winner);
+    }
+    for (final r in _routes) {
+      if (winner == null || r.prefix != winner.route.prefix) {
+        ordered.add((route: r, latencyMs: -1));
+      }
+    }
+    return ordered;
+  }
+
+  static Future<int?> _probeSingleRoute(
+    _RouteCandidate route,
+    String apkUrl,
+  ) async {
+    final sw = Stopwatch()..start();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(milliseconds: 3000)
+      ..userAgent = 'WordTrace-Android/Probe';
+    try {
+      final req = await client.getUrl(Uri.parse(route.wrap(apkUrl)));
+      req.headers.set('Range', 'bytes=0-0');
+      final resp =
+          await req.close().timeout(const Duration(milliseconds: 3200));
+      sw.stop();
+      if (resp.statusCode == 200 || resp.statusCode == 206) {
+        return sw.elapsedMilliseconds;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Download APK by first racing all routes to pick the fastest reachable one.
   static Future<String> downloadApk({
     required AppReleaseInfo release,
-    required void Function(double progress, int receivedBytes, int totalBytes, String routeLabel)
-        onProgress,
+    required void Function(
+      double progress,
+      int receivedBytes,
+      int totalBytes,
+      String routeLabel,
+    ) onProgress,
   }) async {
     final cacheDir = await getCacheDir();
     if (cacheDir == null) {
@@ -200,25 +318,31 @@ class UpdateService {
     final outPath = '$cacheDir/${release.apkName}';
     final outFile = File(outPath);
 
+    onProgress(0, 0, release.apkSize, '正在并发测速优选最快线路…');
+    final rankedRoutes = await _probeAndRankRoutes(release.apkUrl);
+
     Object? lastError;
-    for (int i = 0; i < _downloadPrefixes.length; i++) {
-      final prefix = _downloadPrefixes[i];
-      final url = prefix.isEmpty ? release.apkUrl : '$prefix${release.apkUrl}';
-      final label = prefix.isEmpty ? 'GitHub 直连' : '国内加速线路 $i';
+    for (final item in rankedRoutes) {
+      final route = item.route;
+      final url = route.wrap(release.apkUrl);
+      final label = item.latencyMs > 0
+          ? '${route.label} (${item.latencyMs}ms)'
+          : route.label;
 
       final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 12)
+        ..connectionTimeout = const Duration(seconds: 10)
         ..userAgent = 'WordTrace-Android/Updater';
       IOSink? sink;
       try {
-        onProgress(0, 0, release.apkSize, '正在连接 $label…');
+        onProgress(0, 0, release.apkSize, '已选定 $label，开始下载…');
         final req = await client.getUrl(Uri.parse(url));
-        final resp = await req.close().timeout(const Duration(seconds: 18));
+        final resp = await req.close().timeout(const Duration(seconds: 15));
         if (resp.statusCode != 200) {
           throw HttpException('HTTP ${resp.statusCode}');
         }
 
-        final total = resp.contentLength > 0 ? resp.contentLength : release.apkSize;
+        final total =
+            resp.contentLength > 0 ? resp.contentLength : release.apkSize;
         if (await outFile.exists()) {
           await outFile.delete();
         }
