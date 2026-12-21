@@ -1,0 +1,723 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../models.dart';
+import 'seed_loader.dart';
+
+class AppRepository extends ChangeNotifier {
+  static const List<int> _reviewIntervals = [1, 2, 4, 7, 15, 30];
+
+  Database? _db;
+  SharedPreferences? _prefs;
+
+  bool _initialized = false;
+  bool _loading = true;
+  String _initHint = '正在准备词库…';
+
+  String _currentBookId = 'cet4';
+  int _dailyGoal = 20;
+  ThemeMode _themeMode = ThemeMode.system;
+
+  int _bookTotalWords = 0;
+  int _bookLearnedWords = 0;
+  int _dueReviewCount = 0;
+  int _todayStudied = 0;
+  int _todayReviewed = 0;
+  bool _todayCheckedIn = false;
+  int _streakDays = 0;
+  int _totalCheckinDays = 0;
+
+  Set<int> _favoriteIds = {};
+  List<WordEntry> _favoriteWords = [];
+  Map<String, DailyRecord> _recordsByDate = {};
+
+  bool get initialized => _initialized;
+  bool get loading => _loading;
+  String get initHint => _initHint;
+
+  String get currentBookId => _currentBookId;
+  WordBookMeta get currentBook => SeedLoader.books.firstWhere(
+        (b) => b.id == _currentBookId,
+        orElse: () => SeedLoader.books.first,
+      );
+  List<WordBookMeta> get allBooks => SeedLoader.books;
+
+  int get dailyGoal => _dailyGoal;
+  ThemeMode get themeMode => _themeMode;
+
+  int get bookTotalWords => _bookTotalWords;
+  int get bookLearnedWords => _bookLearnedWords;
+  int get dueReviewCount => _dueReviewCount;
+  int get todayStudied => _todayStudied;
+  int get todayReviewed => _todayReviewed;
+  bool get todayCheckedIn => _todayCheckedIn;
+  int get streakDays => _streakDays;
+  int get totalCheckinDays => _totalCheckinDays;
+
+  int get remainingNewGoal =>
+      (_dailyGoal - _todayStudied).clamp(0, _dailyGoal);
+  double get todayGoalProgress =>
+      _dailyGoal == 0 ? 0 : (_todayStudied / _dailyGoal).clamp(0.0, 1.0);
+  double get bookProgress =>
+      _bookTotalWords == 0 ? 0 : (_bookLearnedWords / _bookTotalWords).clamp(0.0, 1.0);
+
+  List<WordEntry> get favoriteWords => _favoriteWords;
+  Map<String, DailyRecord> get recordsByDate => _recordsByDate;
+
+  bool isFavorite(int wordId) => _favoriteIds.contains(wordId);
+
+  Future<void> init() async {
+    if (_initialized) return;
+    _loading = true;
+    notifyListeners();
+
+    _prefs = await SharedPreferences.getInstance();
+    _currentBookId = _prefs?.getString('current_book_id') ?? 'cet4';
+    _dailyGoal = _prefs?.getInt('daily_goal') ?? 20;
+    final themeIndex = _prefs?.getInt('theme_mode') ?? 0;
+    _themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
+
+    final dbPath = p.join(await getDatabasesPath(), 'word_checkin_v2.db');
+    _db = await openDatabase(
+      dbPath,
+      version: 1,
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE words (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book_id TEXT NOT NULL,
+            word TEXT NOT NULL,
+            phonetic TEXT,
+            meaning TEXT,
+            example TEXT,
+            example_cn TEXT
+          )
+        ''');
+        await db.execute('CREATE INDEX idx_words_book ON words(book_id)');
+        await db.execute('CREATE INDEX idx_words_word ON words(word)');
+
+        await db.execute('''
+          CREATE TABLE word_progress (
+            word_id INTEGER PRIMARY KEY,
+            stage INTEGER NOT NULL DEFAULT 0,
+            next_review_date TEXT NOT NULL,
+            last_studied_date TEXT NOT NULL,
+            review_count INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_progress_due ON word_progress(next_review_date)',
+        );
+
+        await db.execute('''
+          CREATE TABLE favorites (
+            word_id INTEGER PRIMARY KEY,
+            created_at INTEGER NOT NULL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE daily_records (
+            date_key TEXT PRIMARY KEY,
+            studied_count INTEGER NOT NULL DEFAULT 0,
+            reviewed_count INTEGER NOT NULL DEFAULT 0,
+            checked_in INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT ''
+          )
+        ''');
+      },
+    );
+
+    await _seedIfNeeded();
+    await refreshDashboard();
+
+    _initialized = true;
+    _loading = false;
+    notifyListeners();
+  }
+
+  Future<void> _seedIfNeeded() async {
+    final db = _db!;
+    final countResult = await db.rawQuery('SELECT COUNT(*) AS c FROM words');
+    final existing = Sqflite.firstIntValue(countResult) ?? 0;
+    if (existing > 0) return;
+
+    for (final book in SeedLoader.books) {
+      _initHint = '正在导入「${book.name}」…';
+      notifyListeners();
+
+      final list = await SeedLoader.loadBookWords(book);
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final item in list) {
+          batch.insert('words', {
+            'book_id': book.id,
+            'word': (item['word'] as String? ?? '').trim(),
+            'phonetic': (item['phonetic'] as String? ?? '').trim(),
+            'meaning': (item['meaning'] as String? ?? '').trim(),
+            'example': (item['example'] as String? ?? '').trim(),
+            'example_cn': (item['exampleCn'] as String? ?? '').trim(),
+          });
+        }
+        await batch.commit(noResult: true);
+      });
+    }
+  }
+
+  Future<void> refreshDashboard() async {
+    final db = _db;
+    if (db == null) return;
+    final todayKey = formatDateKey(DateTime.now());
+
+    final totalRes = await db.rawQuery(
+      'SELECT COUNT(*) AS c FROM words WHERE book_id = ?',
+      [_currentBookId],
+    );
+    _bookTotalWords = Sqflite.firstIntValue(totalRes) ?? 0;
+
+    final learnedRes = await db.rawQuery(
+      '''
+      SELECT COUNT(*) AS c FROM word_progress wp
+      INNER JOIN words w ON w.id = wp.word_id
+      WHERE w.book_id = ?
+      ''',
+      [_currentBookId],
+    );
+    _bookLearnedWords = Sqflite.firstIntValue(learnedRes) ?? 0;
+
+    final dueRes = await db.rawQuery(
+      '''
+      SELECT COUNT(*) AS c FROM word_progress wp
+      INNER JOIN words w ON w.id = wp.word_id
+      WHERE w.book_id = ? AND wp.next_review_date <= ?
+      ''',
+      [_currentBookId, todayKey],
+    );
+    _dueReviewCount = Sqflite.firstIntValue(dueRes) ?? 0;
+
+    // Daily records
+    final recRows = await db.query('daily_records');
+    _recordsByDate = {
+      for (final row in recRows)
+        row['date_key'] as String: DailyRecord.fromMap(row),
+    };
+    final todayRec = _recordsByDate[todayKey];
+    _todayStudied = todayRec?.studiedCount ?? 0;
+    _todayReviewed = todayRec?.reviewedCount ?? 0;
+    _todayCheckedIn = todayRec?.checkedIn ?? false;
+
+    _totalCheckinDays =
+        _recordsByDate.values.where((r) => r.checkedIn).length;
+    _streakDays = _calculateStreak(todayKey);
+
+    // Favorites
+    final favRows = await db.rawQuery('''
+      SELECT w.* FROM words w
+      INNER JOIN favorites f ON f.word_id = w.id
+      ORDER BY f.created_at DESC
+    ''');
+    _favoriteWords = favRows.map(WordEntry.fromMap).toList();
+    _favoriteIds = _favoriteWords.map((w) => w.id).toSet();
+
+    notifyListeners();
+  }
+
+  int _calculateStreak(String todayKey) {
+    int streak = 0;
+    var cursor = parseDateKey(todayKey);
+    // If not checked in today yet, allow counting streak up to yesterday
+    if (!(_recordsByDate[todayKey]?.checkedIn ?? false)) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    while (true) {
+      final key = formatDateKey(cursor);
+      if (_recordsByDate[key]?.checkedIn ?? false) {
+        streak++;
+        cursor = cursor.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  Future<void> setCurrentBook(String bookId) async {
+    if (_currentBookId == bookId) return;
+    _currentBookId = bookId;
+    await _prefs?.setString('current_book_id', bookId);
+    await refreshDashboard();
+  }
+
+  Future<void> setDailyGoal(int goal) async {
+    _dailyGoal = goal.clamp(5, 200);
+    await _prefs?.setInt('daily_goal', _dailyGoal);
+    await _maybeAutoCheckinToday();
+    await refreshDashboard();
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    await _prefs?.setInt('theme_mode', mode.index);
+    notifyListeners();
+  }
+
+  Future<void> cycleThemeMode() async {
+    final next = switch (_themeMode) {
+      ThemeMode.system => ThemeMode.light,
+      ThemeMode.light => ThemeMode.dark,
+      ThemeMode.dark => ThemeMode.system,
+    };
+    await setThemeMode(next);
+  }
+
+  /// Fetch unlearned words for a new study session.
+  Future<List<WordEntry>> fetchNewWordsForSession({int? limit}) async {
+    final db = _db!;
+    final targetCount = limit ?? (remainingNewGoal > 0 ? remainingNewGoal : _dailyGoal);
+    final rows = await db.rawQuery(
+      '''
+      SELECT w.* FROM words w
+      LEFT JOIN word_progress wp ON wp.word_id = w.id
+      WHERE w.book_id = ? AND wp.word_id IS NULL
+      ORDER BY w.id ASC
+      LIMIT ?
+      ''',
+      [_currentBookId, targetCount],
+    );
+    return rows.map(WordEntry.fromMap).toList();
+  }
+
+  /// Fetch due words for a review session.
+  Future<List<WordEntry>> fetchDueReviewWords({int limit = 40}) async {
+    final db = _db!;
+    final todayKey = formatDateKey(DateTime.now());
+    final rows = await db.rawQuery(
+      '''
+      SELECT w.* FROM words w
+      INNER JOIN word_progress wp ON wp.word_id = w.id
+      WHERE w.book_id = ? AND wp.next_review_date <= ?
+      ORDER BY wp.next_review_date ASC, wp.stage ASC
+      LIMIT ?
+      ''',
+      [_currentBookId, todayKey, limit],
+    );
+    return rows.map(WordEntry.fromMap).toList();
+  }
+
+  /// Record recall outcome using spaced repetition curve.
+  Future<bool> recordWordResult({
+    required int wordId,
+    required RecallRating rating,
+    required bool isReview,
+  }) async {
+    final db = _db!;
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+
+    final existingRows = await db.query(
+      'word_progress',
+      where: 'word_id = ?',
+      whereArgs: [wordId],
+    );
+
+    int nextStage = 0;
+    int reviewCount = 1;
+    if (existingRows.isNotEmpty) {
+      final prev = WordProgress.fromMap(existingRows.first);
+      reviewCount = prev.reviewCount + 1;
+      switch (rating) {
+        case RecallRating.know:
+          nextStage = (prev.stage + 1).clamp(0, _reviewIntervals.length - 1);
+        case RecallRating.vague:
+          nextStage = 0;
+        case RecallRating.forget:
+          nextStage = 0;
+      }
+    } else {
+      nextStage = rating == RecallRating.know ? 1 : 0;
+    }
+
+    final intervalDays = switch (rating) {
+      RecallRating.know => _reviewIntervals[nextStage],
+      RecallRating.vague => 1,
+      RecallRating.forget => 1,
+    };
+    final nextDate = formatDateKey(now.add(Duration(days: intervalDays)));
+
+    await db.insert(
+      'word_progress',
+      {
+        'word_id': wordId,
+        'stage': nextStage,
+        'next_review_date': nextDate,
+        'last_studied_date': todayKey,
+        'review_count': reviewCount,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    // Update today's record
+    final currentRec = _recordsByDate[todayKey];
+    final newStudied = (currentRec?.studiedCount ?? 0) + (isReview ? 0 : 1);
+    final newReviewed = (currentRec?.reviewedCount ?? 0) + (isReview ? 1 : 0);
+    final wasCheckedIn = currentRec?.checkedIn ?? false;
+    final shouldCheckIn = wasCheckedIn || newStudied >= _dailyGoal;
+
+    await db.insert(
+      'daily_records',
+      {
+        'date_key': todayKey,
+        'studied_count': newStudied,
+        'reviewed_count': newReviewed,
+        'checked_in': shouldCheckIn ? 1 : 0,
+        'note': currentRec?.note ?? '',
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    await refreshDashboard();
+    return !wasCheckedIn && shouldCheckIn;
+  }
+
+  Future<void> _maybeAutoCheckinToday() async {
+    final db = _db;
+    if (db == null) return;
+    final todayKey = formatDateKey(DateTime.now());
+    final rec = _recordsByDate[todayKey];
+    if (rec != null && !rec.checkedIn && rec.studiedCount >= _dailyGoal) {
+      await db.update(
+        'daily_records',
+        {'checked_in': 1},
+        where: 'date_key = ?',
+        whereArgs: [todayKey],
+      );
+    }
+  }
+
+  Future<void> saveDailyRecord({
+    required String dateKey,
+    required int studiedCount,
+    required int reviewedCount,
+    required bool checkedIn,
+    required String note,
+  }) async {
+    final db = _db!;
+    await db.insert(
+      'daily_records',
+      {
+        'date_key': dateKey,
+        'studied_count': studiedCount.clamp(0, 999),
+        'reviewed_count': reviewedCount.clamp(0, 999),
+        'checked_in': checkedIn ? 1 : 0,
+        'note': note.trim(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await refreshDashboard();
+  }
+
+  Future<void> toggleFavorite(int wordId) async {
+    final db = _db!;
+    if (_favoriteIds.contains(wordId)) {
+      await db.delete('favorites', where: 'word_id = ?', whereArgs: [wordId]);
+    } else {
+      await db.insert(
+        'favorites',
+        {
+          'word_id': wordId,
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await refreshDashboard();
+  }
+
+  Future<List<WordEntry>> searchWords(String query, {bool currentBookOnly = false}) async {
+    final db = _db!;
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final like = '%$q%';
+    final rows = currentBookOnly
+        ? await db.query(
+            'words',
+            where: 'book_id = ? AND (word LIKE ? OR meaning LIKE ?)',
+            whereArgs: [_currentBookId, like, like],
+            orderBy: 'CASE WHEN LOWER(word) = LOWER(?) THEN 0 ELSE 1 END, LENGTH(word) ASC',
+            limit: 60,
+          )
+        : await db.rawQuery(
+            '''
+            SELECT * FROM words
+            WHERE word LIKE ? OR meaning LIKE ?
+            ORDER BY CASE WHEN LOWER(word) = LOWER(?) THEN 0 ELSE 1 END, LENGTH(word) ASC
+            LIMIT 60
+            ''',
+            [like, like, q],
+          );
+    return rows.map(WordEntry.fromMap).toList();
+  }
+
+  Future<Map<String, (int learned, int total)>> getAllBookStats() async {
+    final db = _db!;
+    final result = <String, (int, int)>{};
+    for (final book in SeedLoader.books) {
+      final t = Sqflite.firstIntValue(
+            await db.rawQuery(
+              'SELECT COUNT(*) FROM words WHERE book_id = ?',
+              [book.id],
+            ),
+          ) ??
+          0;
+      final l = Sqflite.firstIntValue(
+            await db.rawQuery(
+              '''
+              SELECT COUNT(*) FROM word_progress wp
+              INNER JOIN words w ON w.id = wp.word_id
+              WHERE w.book_id = ?
+              ''',
+              [book.id],
+            ),
+          ) ??
+          0;
+      result[book.id] = (l, t);
+    }
+    return result;
+  }
+
+  // =========================================================================
+  // Hidden Hacker / God-Mode Console Override APIs
+  // =========================================================================
+
+  Future<Map<String, int>> getDbTableCounts() async {
+    final db = _db!;
+    Future<int> countOf(String table) async {
+      final res = await db.rawQuery('SELECT COUNT(*) FROM $table');
+      return Sqflite.firstIntValue(res) ?? 0;
+    }
+
+    return {
+      'words': await countOf('words'),
+      'word_progress': await countOf('word_progress'),
+      'daily_records': await countOf('daily_records'),
+      'favorites': await countOf('favorites'),
+    };
+  }
+
+  /// Directly overwrite today's studied/reviewed count, goal, and check-in state.
+  Future<void> hackSetTodayStats({
+    required int studied,
+    required int reviewed,
+    required int dailyGoal,
+    required bool checkedIn,
+  }) async {
+    final db = _db!;
+    final todayKey = formatDateKey(DateTime.now());
+    _dailyGoal = dailyGoal.clamp(1, 500);
+    await _prefs?.setInt('daily_goal', _dailyGoal);
+
+    final existingNote = _recordsByDate[todayKey]?.note ?? '';
+    await db.insert(
+      'daily_records',
+      {
+        'date_key': todayKey,
+        'studied_count': studied.clamp(0, 9999),
+        'reviewed_count': reviewed.clamp(0, 9999),
+        'checked_in': checkedIn ? 1 : 0,
+        'note': existingNote,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await refreshDashboard();
+  }
+
+  /// Inject a continuous N-day check-in streak ending today.
+  Future<void> hackInjectStreak(int days) async {
+    final db = _db!;
+    final safeDays = days.clamp(1, 3650);
+    final now = DateTime.now();
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (int i = 0; i < safeDays; i++) {
+        final dt = now.subtract(Duration(days: i));
+        final key = formatDateKey(dt);
+        final existing = _recordsByDate[key];
+        final studied = (existing?.studiedCount ?? 0) > 0
+            ? existing!.studiedCount
+            : (_dailyGoal + (i % 7) * 3);
+        final reviewed = (existing?.reviewedCount ?? 0) > 0
+            ? existing!.reviewedCount
+            : (10 + (i % 5) * 4);
+        batch.insert(
+          'daily_records',
+          {
+            'date_key': key,
+            'studied_count': studied,
+            'reviewed_count': reviewed,
+            'checked_in': 1,
+            'note': existing?.note.isNotEmpty == true
+                ? existing!.note
+                : 'SYS_OVERRIDE',
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    await refreshDashboard();
+  }
+
+  /// Mark N unlearned words (or all if count < 0) in the current book as learned.
+  Future<int> hackBoostBookProgress(int count) async {
+    final db = _db!;
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+    final nextDate = formatDateKey(now.add(const Duration(days: 7)));
+
+    final rows = count < 0
+        ? await db.rawQuery(
+            '''
+            SELECT w.id FROM words w
+            LEFT JOIN word_progress wp ON wp.word_id = w.id
+            WHERE w.book_id = ? AND wp.word_id IS NULL
+            ORDER BY w.id ASC
+            ''',
+            [_currentBookId],
+          )
+        : await db.rawQuery(
+            '''
+            SELECT w.id FROM words w
+            LEFT JOIN word_progress wp ON wp.word_id = w.id
+            WHERE w.book_id = ? AND wp.word_id IS NULL
+            ORDER BY w.id ASC
+            LIMIT ?
+            ''',
+            [_currentBookId, count],
+          );
+
+    if (rows.isEmpty) return 0;
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          'word_progress',
+          {
+            'word_id': row['id'] as int,
+            'stage': 3,
+            'next_review_date': nextDate,
+            'last_studied_date': todayKey,
+            'review_count': 3,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    await refreshDashboard();
+    return rows.length;
+  }
+
+  /// Force up to [limit] learned words in current book to be due for review today.
+  Future<int> hackForceDueReviews({int limit = 30}) async {
+    final db = _db!;
+    final todayKey = formatDateKey(DateTime.now());
+    final rows = await db.rawQuery(
+      '''
+      SELECT wp.word_id FROM word_progress wp
+      INNER JOIN words w ON w.id = wp.word_id
+      WHERE w.book_id = ?
+      ORDER BY wp.word_id ASC
+      LIMIT ?
+      ''',
+      [_currentBookId, limit],
+    );
+    if (rows.isEmpty) return 0;
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.update(
+          'word_progress',
+          {'next_review_date': todayKey},
+          where: 'word_id = ?',
+          whereArgs: [row['word_id']],
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    await refreshDashboard();
+    return rows.length;
+  }
+
+  /// Postpone all due reviews in current book by 30 days.
+  Future<int> hackClearDueReviews() async {
+    final db = _db!;
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+    final futureKey = formatDateKey(now.add(const Duration(days: 30)));
+    final changed = await db.rawUpdate(
+      '''
+      UPDATE word_progress
+      SET next_review_date = ?
+      WHERE next_review_date <= ?
+        AND word_id IN (SELECT id FROM words WHERE book_id = ?)
+      ''',
+      [futureKey, todayKey, _currentBookId],
+    );
+    await refreshDashboard();
+    return changed;
+  }
+
+  /// Randomly favorite [count] words from the current book.
+  Future<int> hackSeedRandomFavorites(int count) async {
+    final db = _db!;
+    final rows = await db.rawQuery(
+      '''
+      SELECT w.id FROM words w
+      LEFT JOIN favorites f ON f.word_id = w.id
+      WHERE w.book_id = ? AND f.word_id IS NULL
+      ORDER BY RANDOM()
+      LIMIT ?
+      ''',
+      [_currentBookId, count],
+    );
+    if (rows.isEmpty) return 0;
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          'favorites',
+          {'word_id': row['id'] as int, 'created_at': ts},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+    await refreshDashboard();
+    return rows.length;
+  }
+
+  /// Clear all favorites.
+  Future<void> hackClearFavorites() async {
+    final db = _db!;
+    await db.delete('favorites');
+    await refreshDashboard();
+  }
+
+  /// Wipe all learning progress, check-in records, and favorites (keeps dictionaries).
+  Future<void> hackResetAllUserData() async {
+    final db = _db!;
+    await db.transaction((txn) async {
+      await txn.delete('word_progress');
+      await txn.delete('daily_records');
+      await txn.delete('favorites');
+    });
+    await refreshDashboard();
+  }
+}
