@@ -1,0 +1,8 @@
+{
+  "tag": "v3.1.2",
+  "version": "3.1.2",
+  "title": "词迹 v3.1.2",
+  "apkName": "wordtrace-v3.1.2-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.2/wordtrace-v3.1.2-arm64.apk",
+  "notes": "1. 应用内更新升级为 jsDelivr 国内直连 CDN 毫秒级检查版本（彻底告别 GitHub API 限流与超时）。\n2. 扩充至 6 路并发测速下载池，自动选出延迟最低的通道下载 APK。\n3. 包含 3D 交互单词星球、3D 水晶图标与一镜到底旋转开屏动画。"
+}

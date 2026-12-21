@@ -1,7 +1,7 @@
 name: word_checkin
 description: "词迹 — Liquid Glass 高刷背单词与学习打卡应用"
 publish_to: 'none'
-version: 3.1.1+14
+version: 3.1.2+15
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
