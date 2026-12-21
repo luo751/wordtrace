@@ -569,94 +569,113 @@ class _StudyPageState extends State<StudyPage> {
 
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
-        child: LiquidGlassSurface(
-          borderRadius: 28,
-          enableBlur: true,
-          blur: 16,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(99),
-                    color: Colors.grey.withOpacity(0.4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                '选择词书',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              for (final book in repo.allBooks) ...[
-                Builder(
-                  builder: (_) {
-                    final selected = book.id == repo.currentBookId;
-                    final pair = stats[book.id] ?? (0, 0);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: LiquidGlassButton(
-                        borderRadius: 20,
-                        tintColor: selected ? AppColors.primary : null,
-                        padding: const EdgeInsets.all(14),
-                        onTap: () {
-                          repo.setCurrentBook(book.id);
-                          Navigator.pop(ctx);
-                        },
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    book.name,
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark
-                                          ? AppColors.darkText
-                                          : AppColors.lightText,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '${book.description} · 已学 ${pair.$1}/${pair.$2}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: isDark
-                                          ? AppColors.darkSubText
-                                          : AppColors.lightSubText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (selected)
-                              const Icon(
-                                Icons.check_circle_rounded,
-                                color: AppColors.primary,
-                              ),
-                          ],
-                        ),
+      builder: (ctx) {
+        final maxH = MediaQuery.of(ctx).size.height * 0.75;
+        final bottomPad = MediaQuery.of(ctx).padding.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(14, 0, 14, bottomPad + 14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxH),
+            child: LiquidGlassSurface(
+              borderRadius: 28,
+              enableBlur: true,
+              blur: 16,
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(99),
+                        color: Colors.grey.withOpacity(0.4),
                       ),
-                    );
-                  },
-                ),
-              ],
-            ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '选择词书',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final book in repo.allBooks) ...[
+                            Builder(
+                              builder: (_) {
+                                final selected = book.id == repo.currentBookId;
+                                final pair = stats[book.id] ?? (0, 0);
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: LiquidGlassButton(
+                                    borderRadius: 20,
+                                    tintColor:
+                                        selected ? AppColors.primary : null,
+                                    padding: const EdgeInsets.all(14),
+                                    onTap: () {
+                                      repo.setCurrentBook(book.id);
+                                      Navigator.pop(ctx);
+                                    },
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                book.name,
+                                                style: TextStyle(
+                                                  fontSize: 15.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isDark
+                                                      ? AppColors.darkText
+                                                      : AppColors.lightText,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                '${book.description} · 已学 ${pair.$1}/${pair.$2}',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: isDark
+                                                      ? AppColors.darkSubText
+                                                      : AppColors.lightSubText,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (selected)
+                                          const Icon(
+                                            Icons.check_circle_rounded,
+                                            color: AppColors.primary,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
