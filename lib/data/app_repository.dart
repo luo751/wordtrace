@@ -507,19 +507,20 @@ class AppRepository extends ChangeNotifier {
     };
   }
 
-  /// Directly overwrite today's studied/reviewed count, goal, and check-in state.
+  /// Directly overwrite today's studied/reviewed count, goal, check-in state, and note.
   Future<void> hackSetTodayStats({
     required int studied,
     required int reviewed,
     required int dailyGoal,
     required bool checkedIn,
+    String? note,
   }) async {
     final db = _db!;
     final todayKey = formatDateKey(DateTime.now());
     _dailyGoal = dailyGoal.clamp(1, 500);
     await _prefs?.setInt('daily_goal', _dailyGoal);
 
-    final existingNote = _recordsByDate[todayKey]?.note ?? '';
+    final existingNote = note ?? (_recordsByDate[todayKey]?.note ?? '');
     await db.insert(
       'daily_records',
       {
@@ -527,10 +528,133 @@ class AppRepository extends ChangeNotifier {
         'studied_count': studied.clamp(0, 9999),
         'reviewed_count': reviewed.clamp(0, 9999),
         'checked_in': checkedIn ? 1 : 0,
-        'note': existingNote,
+        'note': existingNote.trim(),
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await refreshDashboard();
+  }
+
+  /// Delete a specific daily record by YYYY-MM-DD key.
+  Future<void> hackDeleteDailyRecord(String dateKey) async {
+    final db = _db!;
+    await db.delete(
+      'daily_records',
+      where: 'date_key = ?',
+      whereArgs: [dateKey],
+    );
+    await refreshDashboard();
+  }
+
+  /// Clear all check-in records only (keep learned words & favorites).
+  Future<void> hackClearAllCheckinRecords() async {
+    final db = _db!;
+    await db.delete('daily_records');
+    await refreshDashboard();
+  }
+
+  /// Clear learned progress of current book only.
+  Future<int> hackResetCurrentBookProgress() async {
+    final db = _db!;
+    final deleted = await db.rawDelete(
+      '''
+      DELETE FROM word_progress
+      WHERE word_id IN (SELECT id FROM words WHERE book_id = ?)
+      ''',
+      [_currentBookId],
+    );
+    await refreshDashboard();
+    return deleted;
+  }
+
+  /// Batch update memory-curve stage for all learned words in current book.
+  Future<int> hackSetCurrentBookStage(int stage, {int daysOffset = 7}) async {
+    final db = _db!;
+    final targetStage = stage.clamp(0, _reviewIntervals.length - 1);
+    final nextDate = formatDateKey(DateTime.now().add(Duration(days: daysOffset)));
+    final changed = await db.rawUpdate(
+      '''
+      UPDATE word_progress
+      SET stage = ?, next_review_date = ?
+      WHERE word_id IN (SELECT id FROM words WHERE book_id = ?)
+      ''',
+      [targetStage, nextDate, _currentBookId],
+    );
+    await refreshDashboard();
+    return changed;
+  }
+
+  /// Find a word by exact spelling (case-insensitive) across all books or current book.
+  Future<WordEntry?> hackFindExactWord(String word) async {
+    final db = _db!;
+    final rows = await db.rawQuery(
+      'SELECT * FROM words WHERE LOWER(word) = LOWER(?) LIMIT 1',
+      [word.trim()],
+    );
+    if (rows.isEmpty) return null;
+    return WordEntry.fromMap(rows.first);
+  }
+
+  /// Set a single word's learning state: 'mastered', 'due', or 'unlearned'.
+  Future<bool> hackSetSingleWordState(String word, String mode) async {
+    final entry = await hackFindExactWord(word);
+    if (entry == null) return false;
+    final db = _db!;
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+
+    if (mode == 'unlearned') {
+      await db.delete(
+        'word_progress',
+        where: 'word_id = ?',
+        whereArgs: [entry.id],
+      );
+    } else if (mode == 'due') {
+      await db.insert(
+        'word_progress',
+        {
+          'word_id': entry.id,
+          'stage': 0,
+          'next_review_date': todayKey,
+          'last_studied_date': todayKey,
+          'review_count': 1,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.insert(
+        'word_progress',
+        {
+          'word_id': entry.id,
+          'stage': _reviewIntervals.length - 1,
+          'next_review_date': formatDateKey(now.add(const Duration(days: 30))),
+          'last_studied_date': todayKey,
+          'review_count': 6,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await refreshDashboard();
+    return true;
+  }
+
+  /// Insert a custom word into the current book.
+  Future<void> hackInsertCustomWord({
+    required String word,
+    required String phonetic,
+    required String meaning,
+    required String example,
+    required String exampleCn,
+  }) async {
+    final db = _db!;
+    await db.insert('words', {
+      'book_id': _currentBookId,
+      'word': word.trim(),
+      'phonetic': phonetic.trim(),
+      'meaning': meaning.trim(),
+      'example': example.trim(),
+      'example_cn': exampleCn.trim(),
+    });
     await refreshDashboard();
   }
 

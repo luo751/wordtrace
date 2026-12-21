@@ -28,7 +28,7 @@ class WordCheckinApp extends StatelessWidget {
       child: Consumer<AppRepository>(
         builder: (context, repo, _) {
           return MaterialApp(
-            title: '词迹打卡',
+            title: '词迹',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),

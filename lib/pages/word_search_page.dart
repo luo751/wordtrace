@@ -159,9 +159,8 @@ class _WordSearchPageState extends State<WordSearchPage> {
                                         ),
                                       ),
                                       child: const Text(
-                                        '>_ EXEC',
+                                        '>_ 进入后台',
                                         style: TextStyle(
-                                          fontFamily: 'monospace',
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
                                           color: Color(0xFF00FF66),
