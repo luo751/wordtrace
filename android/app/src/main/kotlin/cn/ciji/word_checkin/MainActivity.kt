@@ -19,8 +19,9 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
     }
 
-    /// Request the highest available display refresh rate (90Hz/120Hz/144Hz)
-    /// on Android devices that default Flutter apps to 60Hz.
+    /// Adapt to Variable Refresh Rate (LTPO 1-120Hz) and high-refresh Android displays.
+    /// Requests the highest peak refresh mode while allowing the OS compositor to
+    /// dynamically scale refresh rate down when static (saving battery & avoiding jank).
     private fun enableHighRefreshRate() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
@@ -39,9 +40,16 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 }
                 .maxByOrNull { it.refreshRate }
 
-            if (bestMode != null && bestMode.modeId != currentMode.modeId) {
+            if (bestMode != null) {
                 val params = window.attributes
-                params.preferredDisplayModeId = bestMode.modeId
+                // On Android 11+ (API 30+), setting preferredRefreshRate lets LTPO/VRR
+                // ramp smoothly up to peak Hz during touch/scroll and drop when idle.
+                params.preferredRefreshRate = bestMode.refreshRate
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                    bestMode.modeId != currentMode.modeId
+                ) {
+                    params.preferredDisplayModeId = bestMode.modeId
+                }
                 window.attributes = params
             }
         } catch (_: Exception) {

@@ -437,8 +437,39 @@ class LiquidNavItem {
   final IconData activeIcon;
 }
 
-/// Floating iOS-26-inspired Liquid Glass bottom navigation capsule.
-/// Keeps a single lightweight BackdropFilter (sigma 14) wrapped in RepaintBoundary.
+/// Smooth, elegant page transition route with subtle fade + slide + scale.
+class LiquidPageRoute<T> extends PageRouteBuilder<T> {
+  LiquidPageRoute({required WidgetBuilder builder})
+      : super(
+          transitionDuration: const Duration(milliseconds: 300),
+          reverseTransitionDuration: const Duration(milliseconds: 240),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              builder(context),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutQuart,
+              reverseCurve: Curves.easeInCubic,
+            );
+            return FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.045),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+                  child: child,
+                ),
+              ),
+            );
+          },
+        );
+}
+
+/// Floating iOS-26-inspired optical Liquid Glass bottom navigation capsule.
+/// Zero real-time BackdropFilter overhead so scrolling lists stay locked at peak Hz.
 class LiquidGlassNavBar extends StatelessWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -459,21 +490,44 @@ class LiquidGlassNavBar extends StatelessWidget {
     return RepaintBoundary(
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(12, bottomInset + 6)),
-        child: LiquidGlassSurface(
-          borderRadius: 30,
-          enableBlur: true,
-          blur: 14,
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(30),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? const [Color(0xE813223A), Color(0xEC0C1729)]
+                  : const [Color(0xF0FFFFFF), Color(0xE8EEF6FF)],
+            ),
+            border: Border.all(
+              width: 1.15,
+              color: isDark
+                  ? Colors.white.withOpacity(0.18)
+                  : Colors.white.withOpacity(0.96),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: isDark
+                    ? Colors.black.withOpacity(0.36)
+                    : const Color(0xFF1E40AF).withOpacity(0.09),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+                spreadRadius: -4,
+              ),
+            ],
+          ),
           child: SizedBox(
-            height: 58,
+            height: 56,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final itemWidth = constraints.maxWidth / items.length;
                 return Stack(
                   children: [
                     AnimatedPositioned(
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutQuart,
                       left: itemWidth * currentIndex + 2,
                       top: 2,
                       bottom: 2,
@@ -490,14 +544,14 @@ class LiquidGlassNavBar extends StatelessWidget {
                                     AppColors.primary.withOpacity(0.16),
                                   ]
                                 : [
-                                    AppColors.primary.withOpacity(0.18),
-                                    AppColors.primaryLight.withOpacity(0.10),
+                                    AppColors.primary.withOpacity(0.16),
+                                    AppColors.primaryLight.withOpacity(0.09),
                                   ],
                           ),
                           border: Border.all(
                             color: isDark
                                 ? AppColors.primaryLight.withOpacity(0.35)
-                                : Colors.white.withOpacity(0.85),
+                                : Colors.white.withOpacity(0.9),
                             width: 1,
                           ),
                         ),
@@ -526,16 +580,16 @@ class LiquidGlassNavBar extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 AnimatedScale(
-                                  scale: selected ? 1.1 : 1.0,
-                                  duration: const Duration(milliseconds: 180),
-                                  curve: Curves.easeOutCubic,
+                                  scale: selected ? 1.08 : 1.0,
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutQuart,
                                   child: Icon(
                                     selected ? item.activeIcon : item.icon,
                                     size: 22,
                                     color: selected ? activeColor : inactiveColor,
                                   ),
                                 ),
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 2.5),
                                 Text(
                                   item.label,
                                   style: TextStyle(

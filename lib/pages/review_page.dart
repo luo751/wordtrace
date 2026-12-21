@@ -87,7 +87,7 @@ class ReviewPage extends StatelessWidget {
                       if (!context.mounted) return;
                       if (words.isEmpty) return;
                       await Navigator.of(context).push(
-                        MaterialPageRoute(
+                        LiquidPageRoute(
                           builder: (_) => StudySessionPage(
                             title: '今日复习',
                             words: words,

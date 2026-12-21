@@ -77,7 +77,7 @@ class StudyPage extends StatelessWidget {
               const Spacer(),
               LiquidGlassPill(
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const WordSearchPage()),
+                  LiquidPageRoute(builder: (_) => const WordSearchPage()),
                 ),
                 padding: const EdgeInsets.all(9),
                 child: Icon(
@@ -418,6 +418,36 @@ class StudyPage extends StatelessWidget {
                     ),
                     const Spacer(),
                     GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        repo.setPrioritizeImportant(!repo.prioritizeImportant);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: (repo.prioritizeImportant
+                                  ? AppColors.accentAmber
+                                  : subColor)
+                              .withOpacity(isDark ? 0.18 : 0.12),
+                        ),
+                        child: Text(
+                          repo.prioritizeImportant ? '★ 核心词优先' : '按顺序学习',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: repo.prioritizeImportant
+                                ? AppColors.accentAmber
+                                : subColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
                       onTap: () => _showBookPickerSheet(context, repo),
                       child: Text(
                         '换词书',
@@ -453,7 +483,7 @@ class StudyPage extends StatelessWidget {
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      LiquidPageRoute(
         builder: (_) => StudySessionPage(
           title: '学习新词',
           words: words,
@@ -645,28 +675,35 @@ class _LiquidProgressRing extends StatelessWidget {
     return SizedBox(
       width: 78,
       height: 78,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(
-            size: const Size(78, 78),
-            painter: _RingPainter(
-              progress: progress,
-              color: color,
-              trackColor: isDark
-                  ? Colors.white.withOpacity(0.12)
-                  : Colors.white.withOpacity(0.75),
-            ),
-          ),
-          Text(
-            centerText,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-          ),
-        ],
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
+        duration: const Duration(milliseconds: 620),
+        curve: Curves.easeOutQuart,
+        builder: (context, animatedValue, _) {
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: const Size(78, 78),
+                painter: _RingPainter(
+                  progress: animatedValue,
+                  color: color,
+                  trackColor: isDark
+                      ? Colors.white.withOpacity(0.12)
+                      : Colors.white.withOpacity(0.75),
+                ),
+              ),
+              Text(
+                centerText,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? AppColors.darkText : AppColors.lightText,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

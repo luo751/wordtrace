@@ -18,6 +18,27 @@ void main() {
   runApp(const WordCheckinApp());
 }
 
+class _SilkyScrollBehavior extends ScrollBehavior {
+  const _SilkyScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+      decelerationRate: ScrollDecelerationRate.fast,
+    );
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
+  }
+}
+
 class WordCheckinApp extends StatelessWidget {
   const WordCheckinApp({super.key});
 
@@ -30,6 +51,7 @@ class WordCheckinApp extends StatelessWidget {
           return MaterialApp(
             title: '词迹',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const _SilkyScrollBehavior(),
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: repo.themeMode,

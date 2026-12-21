@@ -38,27 +38,37 @@ class WordDetailCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              LiquidGlassPill(
-                onTap: () => SpeechService.speak(entry.word),
-                tintColor: AppColors.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.volume_up_rounded,
-                      size: 16,
-                      color: isDark ? AppColors.primaryLight : AppColors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      entry.phonetic.isNotEmpty ? entry.phonetic : '朗读单词',
-                      style: AppTheme.phoneticStyle(context, fontSize: 13.5),
-                    ),
-                  ],
+              Flexible(
+                child: LiquidGlassPill(
+                  onTap: () => SpeechService.speak(entry.word),
+                  tintColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.volume_up_rounded,
+                        size: 16,
+                        color: isDark ? AppColors.primaryLight : AppColors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          entry.phonetic.isNotEmpty ? entry.phonetic : '朗读单词',
+                          style: AppTheme.phoneticStyle(context, fontSize: 13.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
+              _ImportanceBadge(
+                level: entry.importanceLevel,
+                label: entry.importanceLabel,
+              ),
+              const SizedBox(width: 6),
               LiquidGlassPill(
                 onTap: onToggleFavorite,
                 tintColor: isFavorite ? AppColors.accentAmber : null,
@@ -316,6 +326,41 @@ class _HighlightedExampleText extends StatelessWidget {
 
     return RichText(
       text: TextSpan(style: baseStyle, children: spans),
+    );
+  }
+}
+
+class _ImportanceBadge extends StatelessWidget {
+  const _ImportanceBadge({required this.level, required this.label});
+
+  final int level;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = switch (level) {
+      3 => AppColors.accentAmber,
+      2 => isDark ? AppColors.primaryLight : AppColors.primary,
+      _ => isDark ? AppColors.darkSubText : AppColors.lightSubText,
+    };
+    final stars = '★' * level;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: color.withOpacity(isDark ? 0.20 : 0.12),
+        border: Border.all(color: color.withOpacity(0.32), width: 0.9),
+      ),
+      child: Text(
+        '$stars $label',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 }

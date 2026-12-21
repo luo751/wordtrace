@@ -36,6 +36,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Gradle Cache (speeds up builds by ~50%)
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
@@ -55,6 +58,55 @@ jobs:
           cp -r /tmp/custom_android/kotlin android/app/src/main/kotlin
           cp -r /tmp/custom_android/res android/app/src/main/res
           cp /tmp/custom_android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+
+      - name: Configure fixed release signing (if Secrets provided)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "Configuring fixed release keystore..."
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/upload-keystore.jks
+            cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEYSTORE_PASSWORD
+          keyAlias=wordtrace
+          storeFile=upload-keystore.jks
+          EOF
+            python3 - <<'PYEOF'
+          p = "android/app/build.gradle.kts"
+          txt = open(p, encoding="utf-8").read()
+          header = """import java.util.Properties
+          import java.io.FileInputStream
+
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+          """
+          if "keystoreProperties" not in txt:
+              txt = header + "\n" + txt
+          signing_block = """    signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties.getProperty("keyAlias")
+                      keyPassword = keystoreProperties.getProperty("keyPassword")
+                      storeFile = file(keystoreProperties.getProperty("storeFile"))
+                      storePassword = keystoreProperties.getProperty("storePassword")
+                  }
+              }
+              buildTypes {"""
+          txt = txt.replace("    buildTypes {", signing_block, 1)
+          txt = txt.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("release")',
+          )
+          open(p, "w", encoding="utf-8").write(txt)
+          print("Injected fixed release signingConfig into build.gradle.kts")
+          PYEOF
+          else
+            echo "WARNING: KEYSTORE_BASE64 / KEYSTORE_PASSWORD not set, falling back to debug signing."
+          fi
 
       - name: Install dependencies
         run: flutter pub get
@@ -83,7 +135,7 @@ jobs:
           generate_release_notes: true
           body: |
             ### 词迹 (WordTrace) ${{ steps.meta.outputs.version }}
-            直接点击下方 **`wordtrace-${{ steps.meta.outputs.version }}-arm64.apk`** 下载并安装到安卓手机即可（无需解压）。
+            直接点击下方 **`wordtrace-${{ steps.meta.outputs.version }}-arm64.apk`** 下载并安装到安卓手机即可（无需解压，支持直接覆盖更新保留数据）。
 
             详细更新内容请查看 [CHANGELOG.md](CHANGELOG.md)。
           files: |

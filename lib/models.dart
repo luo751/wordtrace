@@ -37,6 +37,28 @@ class WordEntry {
   final String example;
   final String exampleCn;
 
+  /// Heuristic exam importance level (3 = 核心必考, 2 = 高频重点, 1 = 常考基础).
+  /// Based on multi-part-of-speech / polysemy richness and word length/frequency cues.
+  int get importanceLevel {
+    final posMatches = RegExp(r'\b(?:n|v|vt|vi|adj|adv|prep|conj)\.')
+        .allMatches(meaning)
+        .length;
+    final senseCount = meaning.split(RegExp(r'[；;，,]')).length;
+    if (posMatches >= 2 || senseCount >= 4 || (word.length <= 7 && senseCount >= 3)) {
+      return 3;
+    }
+    if (senseCount >= 2 || example.isNotEmpty) {
+      return 2;
+    }
+    return 1;
+  }
+
+  String get importanceLabel => switch (importanceLevel) {
+        3 => '核心必考',
+        2 => '高频重点',
+        _ => '基础常考',
+      };
+
   factory WordEntry.fromMap(Map<String, Object?> map) {
     return WordEntry(
       id: map['id'] as int,

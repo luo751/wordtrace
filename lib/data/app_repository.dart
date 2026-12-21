@@ -20,6 +20,7 @@ class AppRepository extends ChangeNotifier {
   String _currentBookId = 'cet4';
   int _dailyGoal = 20;
   ThemeMode _themeMode = ThemeMode.system;
+  bool _prioritizeImportant = true;
 
   int _bookTotalWords = 0;
   int _bookLearnedWords = 0;
@@ -47,6 +48,7 @@ class AppRepository extends ChangeNotifier {
 
   int get dailyGoal => _dailyGoal;
   ThemeMode get themeMode => _themeMode;
+  bool get prioritizeImportant => _prioritizeImportant;
 
   int get bookTotalWords => _bookTotalWords;
   int get bookLearnedWords => _bookLearnedWords;
@@ -77,6 +79,7 @@ class AppRepository extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     _currentBookId = _prefs?.getString('current_book_id') ?? 'cet4';
     _dailyGoal = _prefs?.getInt('daily_goal') ?? 20;
+    _prioritizeImportant = _prefs?.getBool('prioritize_important') ?? true;
     final themeIndex = _prefs?.getInt('theme_mode') ?? 0;
     _themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
 
@@ -273,10 +276,19 @@ class AppRepository extends ChangeNotifier {
     await setThemeMode(next);
   }
 
+  Future<void> setPrioritizeImportant(bool value) async {
+    _prioritizeImportant = value;
+    await _prefs?.setBool('prioritize_important', value);
+    notifyListeners();
+  }
+
   /// Fetch unlearned words for a new study session.
+  /// When [prioritizeImportant] is enabled, core exam words are surfaced first.
   Future<List<WordEntry>> fetchNewWordsForSession({int? limit}) async {
     final db = _db!;
-    final targetCount = limit ?? (remainingNewGoal > 0 ? remainingNewGoal : _dailyGoal);
+    final targetCount =
+        limit ?? (remainingNewGoal > 0 ? remainingNewGoal : _dailyGoal);
+    final poolLimit = _prioritizeImportant ? targetCount * 5 : targetCount;
     final rows = await db.rawQuery(
       '''
       SELECT w.* FROM words w
@@ -285,9 +297,17 @@ class AppRepository extends ChangeNotifier {
       ORDER BY w.id ASC
       LIMIT ?
       ''',
-      [_currentBookId, targetCount],
+      [_currentBookId, poolLimit],
     );
-    return rows.map(WordEntry.fromMap).toList();
+    final words = rows.map(WordEntry.fromMap).toList();
+    if (_prioritizeImportant && words.length > targetCount) {
+      words.sort((a, b) {
+        final cmp = b.importanceLevel.compareTo(a.importanceLevel);
+        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+      });
+      return words.take(targetCount).toList();
+    }
+    return words;
   }
 
   /// Fetch due words for a review session.
@@ -843,5 +863,225 @@ class AppRepository extends ChangeNotifier {
       await txn.delete('favorites');
     });
     await refreshDashboard();
+  }
+
+  // =========================================================================
+  // Consistent / Non-Contradictory Sync Engine for Hacker Console v2.3
+  // =========================================================================
+
+  /// Internal helper: adjust current book's learned word count by [delta] (+/-).
+  Future<int> _adjustCurrentBookWordsBy(int delta, {String? dateKey}) async {
+    final db = _db!;
+    if (delta == 0) return 0;
+    final now = DateTime.now();
+    final studiedDay = dateKey ?? formatDateKey(now);
+    final nextReview = formatDateKey(now.add(const Duration(days: 7)));
+
+    if (delta > 0) {
+      final rows = await db.rawQuery(
+        '''
+        SELECT w.id FROM words w
+        LEFT JOIN word_progress wp ON wp.word_id = w.id
+        WHERE w.book_id = ? AND wp.word_id IS NULL
+        ORDER BY w.id ASC
+        LIMIT ?
+        ''',
+        [_currentBookId, delta],
+      );
+      if (rows.isEmpty) return 0;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final row in rows) {
+          batch.insert(
+            'word_progress',
+            {
+              'word_id': row['id'] as int,
+              'stage': 2,
+              'next_review_date': nextReview,
+              'last_studied_date': studiedDay,
+              'review_count': 2,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      return rows.length;
+    } else {
+      final removeCount = -delta;
+      final rows = await db.rawQuery(
+        '''
+        SELECT wp.word_id FROM word_progress wp
+        INNER JOIN words w ON w.id = wp.word_id
+        WHERE w.book_id = ?
+        ORDER BY wp.last_studied_date DESC, wp.word_id DESC
+        LIMIT ?
+        ''',
+        [_currentBookId, removeCount],
+      );
+      if (rows.isEmpty) return 0;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final row in rows) {
+          batch.delete(
+            'word_progress',
+            where: 'word_id = ?',
+            whereArgs: [row['word_id']],
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      return -rows.length;
+    }
+  }
+
+  /// Set exact continuous streak days ending today, and auto-sync learned words
+  /// so check-in history and total learned words never contradict each other.
+  Future<({int streakDays, int wordsSynced})> hackSetConsistentStreak(
+    int targetDays,
+  ) async {
+    final db = _db!;
+    final safeDays = targetDays.clamp(0, 3650);
+    final now = DateTime.now();
+    int addedStudiedTotal = 0;
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      if (safeDays == 0) {
+        // Break streak at today and yesterday
+        for (int i = 0; i < 2; i++) {
+          final k = formatDateKey(now.subtract(Duration(days: i)));
+          final ex = _recordsByDate[k];
+          if (ex != null && ex.checkedIn) {
+            batch.update(
+              'daily_records',
+              {'checked_in': 0},
+              where: 'date_key = ?',
+              whereArgs: [k],
+            );
+          }
+        }
+      } else {
+        for (int i = 0; i < safeDays; i++) {
+          final dt = now.subtract(Duration(days: i));
+          final key = formatDateKey(dt);
+          final ex = _recordsByDate[key];
+          final prevStudied = ex?.studiedCount ?? 0;
+          final targetStudied =
+              prevStudied >= _dailyGoal ? prevStudied : _dailyGoal;
+          if (targetStudied > prevStudied) {
+            addedStudiedTotal += (targetStudied - prevStudied);
+          }
+          final targetReviewed =
+              (ex?.reviewedCount ?? 0) > 0 ? ex!.reviewedCount : (_dailyGoal ~/ 2);
+          batch.insert(
+            'daily_records',
+            {
+              'date_key': key,
+              'studied_count': targetStudied,
+              'reviewed_count': targetReviewed,
+              'checked_in': 1,
+              'note': ex?.note.isNotEmpty == true ? ex!.note : '坚持打卡',
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        // Explicitly break the day right before targetDays so streak equals targetDays exactly
+        final breakKey = formatDateKey(now.subtract(Duration(days: safeDays)));
+        if (_recordsByDate[breakKey]?.checkedIn ?? false) {
+          batch.update(
+            'daily_records',
+            {'checked_in': 0},
+            where: 'date_key = ?',
+            whereArgs: [breakKey],
+          );
+        }
+      }
+      await batch.commit(noResult: true);
+    });
+
+    int wordsSynced = 0;
+    if (addedStudiedTotal > 0) {
+      wordsSynced = await _adjustCurrentBookWordsBy(addedStudiedTotal);
+    }
+    await refreshDashboard();
+    return (streakDays: _streakDays, wordsSynced: wordsSynced);
+  }
+
+  /// Set exact learned word count for current book, and auto-sync today's record
+  /// so total learned words and daily studied count remain consistent.
+  Future<({int learnedNow, int delta})> hackSetConsistentLearnedCount(
+    int targetCount,
+  ) async {
+    final safeTarget = targetCount.clamp(0, _bookTotalWords);
+    final delta = safeTarget - _bookLearnedWords;
+    if (delta == 0) return (learnedNow: _bookLearnedWords, delta: 0);
+
+    final actualDelta = await _adjustCurrentBookWordsBy(delta);
+    final db = _db!;
+    final todayKey = formatDateKey(DateTime.now());
+    final todayRec = _recordsByDate[todayKey];
+    final newTodayStudied = ((todayRec?.studiedCount ?? 0) + actualDelta)
+        .clamp(0, safeTarget);
+    final newCheckedIn =
+        (todayRec?.checkedIn ?? false) && safeTarget > 0 ||
+            newTodayStudied >= _dailyGoal;
+
+    await db.insert(
+      'daily_records',
+      {
+        'date_key': todayKey,
+        'studied_count': newTodayStudied,
+        'reviewed_count': todayRec?.reviewedCount ?? 0,
+        'checked_in': newCheckedIn ? 1 : 0,
+        'note': todayRec?.note ?? '',
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    await refreshDashboard();
+    return (learnedNow: _bookLearnedWords, delta: actualDelta);
+  }
+
+  /// Set or cancel check-in for any chosen date, automatically syncing learned word
+  /// count and recomputing continuous streak days with zero contradictions.
+  Future<({int wordsDelta, int streakDays})> hackSetConsistentDateCheckin({
+    required String dateKey,
+    required bool checkedIn,
+    required int studiedCount,
+    required int reviewedCount,
+    required String note,
+  }) async {
+    final db = _db!;
+    final prev = _recordsByDate[dateKey];
+    final prevStudied = prev?.studiedCount ?? 0;
+
+    final effectiveStudied = checkedIn
+        ? (studiedCount >= _dailyGoal ? studiedCount : _dailyGoal)
+        : 0;
+    final effectiveReviewed = checkedIn ? reviewedCount.clamp(0, 999) : 0;
+
+    await db.insert(
+      'daily_records',
+      {
+        'date_key': dateKey,
+        'studied_count': effectiveStudied,
+        'reviewed_count': effectiveReviewed,
+        'checked_in': checkedIn ? 1 : 0,
+        'note': checkedIn ? note.trim() : '',
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    final wordDeltaNeeded = effectiveStudied - prevStudied;
+    int actualWordDelta = 0;
+    if (wordDeltaNeeded != 0) {
+      actualWordDelta = await _adjustCurrentBookWordsBy(
+        wordDeltaNeeded,
+        dateKey: dateKey,
+      );
+    }
+    await refreshDashboard();
+    return (wordsDelta: actualWordDelta, streakDays: _streakDays);
   }
 }

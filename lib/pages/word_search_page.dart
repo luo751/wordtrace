@@ -51,7 +51,7 @@ class _WordSearchPageState extends State<WordSearchPage> {
       _secretMatched = false;
     });
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const HackerConsolePage()),
+      LiquidPageRoute(builder: (_) => const HackerConsolePage()),
     );
   }
 
