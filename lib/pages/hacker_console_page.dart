@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../data/app_repository.dart';
 import '../models.dart';
 
+/// Cyber Obsidian high-craft dark console with custom Chinese marked calendar
+/// and strictly consistent data-sync controls.
 class HackerConsolePage extends StatefulWidget {
   const HackerConsolePage({super.key});
 
@@ -13,12 +15,16 @@ class HackerConsolePage extends StatefulWidget {
 }
 
 class _HackerConsolePageState extends State<HackerConsolePage> {
-  static const Color _bg = Color(0xFF040A06);
-  static const Color _panel = Color(0xE007150C);
-  static const Color _neon = Color(0xFF00FF66);
-  static const Color _cyan = Color(0xFF00F0FF);
-  static const Color _amber = Color(0xFFFFB000);
-  static const Color _danger = Color(0xFFFF3355);
+  // Refined Cyber Obsidian palette (clean, high-contrast, modern glass aesthetic)
+  static const Color _bgTop = Color(0xFF070C16);
+  static const Color _bgBot = Color(0xFF0C1424);
+  static const Color _cardBg = Color(0xD8111C2E);
+  static const Color _emerald = Color(0xFF10E896);
+  static const Color _cyan = Color(0xFF38BDF8);
+  static const Color _amber = Color(0xFFFBBF24);
+  static const Color _rose = Color(0xFFFB7185);
+  static const Color _textMain = Color(0xFFF1F5F9);
+  static const Color _textSub = Color(0xFF94A3B8);
 
   late final TextEditingController _streakCtrl;
   late final TextEditingController _learnedCtrl;
@@ -26,6 +32,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
   late final TextEditingController _dateReviewedCtrl;
   late final TextEditingController _dateNoteCtrl;
 
+  late DateTime _calendarMonth;
   DateTime _selectedDate = DateTime.now();
   bool _selectedDateCheckedIn = true;
   final List<String> _logs = [];
@@ -33,6 +40,9 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _calendarMonth = DateTime(now.year, now.month, 1);
+
     final repo = context.read<AppRepository>();
     _streakCtrl = TextEditingController(text: '${repo.streakDays}');
     _learnedCtrl = TextEditingController(text: '${repo.bookLearnedWords}');
@@ -41,7 +51,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     _dateNoteCtrl = TextEditingController();
 
     _loadDateFields(repo, _selectedDate);
-    _appendLog('系统启动 // 已连接「词迹」本地数据库（强一致联动模式）');
+    _appendLog('已接入「词迹」本地数据库 · 强一致联动引擎就绪');
   }
 
   @override
@@ -76,40 +86,20 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     final ts =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
     setState(() {
-      _logs.insert(0, '[$ts] > $msg');
-      if (_logs.length > 30) _logs.removeLast();
+      _logs.insert(0, '[$ts] $msg');
+      if (_logs.length > 25) _logs.removeLast();
     });
   }
 
-  Future<void> _pickDate(AppRepository repo) async {
+  void _shiftMonth(int delta) {
     HapticFeedback.selectionClick();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020, 1, 1),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
-      helpText: '选择要修改打卡状态的日期',
-      cancelText: '取消',
-      confirmText: '确定',
-      builder: (ctx, child) {
-        return Theme(
-          data: ThemeData.dark().copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: _neon,
-              onPrimary: Color(0xFF04140A),
-              surface: Color(0xFF081A0F),
-              onSurface: Colors.white,
-            ),
-            dialogBackgroundColor: const Color(0xFF06130B),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null && mounted) {
-      setState(() => _loadDateFields(repo, picked));
-      _appendLog('已选中日期：${formatDateKey(picked)}');
-    }
+    setState(() {
+      _calendarMonth = DateTime(
+        _calendarMonth.year,
+        _calendarMonth.month + delta,
+        1,
+      );
+    });
   }
 
   @override
@@ -118,44 +108,52 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
 
     return Theme(
       data: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: _bg,
+        scaffoldBackgroundColor: _bgTop,
         colorScheme: const ColorScheme.dark(
-          primary: _neon,
+          primary: _emerald,
           secondary: _cyan,
-          surface: _panel,
+          surface: _cardBg,
         ),
       ),
       child: Scaffold(
-        backgroundColor: _bg,
+        backgroundColor: _bgTop,
         body: Stack(
           children: [
-            // Static RepaintBoundary cyber grid (zero per-frame GPU overhead)
             const Positioned.fill(
               child: RepaintBoundary(
                 child: IgnorePointer(
-                  child: CustomPaint(painter: _CyberGridPainter()),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [_bgTop, _bgBot],
+                      ),
+                    ),
+                    child: CustomPaint(painter: _ObsidianMeshPainter()),
+                  ),
                 ),
               ),
             ),
             SafeArea(
               child: Column(
                 children: [
-                  _buildHeader(context, repo),
+                  _buildTopBar(context, repo),
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
                       children: [
-                        _buildTelemetryCard(repo),
-                        const SizedBox(height: 12),
+                        _buildHeroMetrics(repo),
+                        const SizedBox(height: 14),
+                        _buildMarkedCalendarCard(repo),
+                        const SizedBox(height: 14),
                         _buildStreakAndLearnedCard(repo),
-                        const SizedBox(height: 12),
-                        _buildDatePickerCheckinCard(repo),
-                        const SizedBox(height: 12),
-                        _buildQuickMaintenanceCard(repo),
+                        const SizedBox(height: 14),
+                        _buildMaintenanceCard(repo),
                       ],
                     ),
                   ),
-                  _buildTerminalLogBox(),
+                  _buildCompactLogBar(),
                 ],
               ),
             ),
@@ -165,15 +163,9 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, AppRepository repo) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: BoxDecoration(
-        color: _bg.withOpacity(0.92),
-        border: Border(
-          bottom: BorderSide(color: _neon.withOpacity(0.35), width: 1),
-        ),
-      ),
+  Widget _buildTopBar(BuildContext context, AppRepository repo) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Row(
         children: [
           GestureDetector(
@@ -182,56 +174,69 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
               Navigator.pop(context);
             },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: _neon.withOpacity(0.6)),
-                color: _neon.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(12),
+                color: Colors.white.withOpacity(0.06),
+                border: Border.all(color: Colors.white.withOpacity(0.12)),
               ),
-              child: const Text(
-                '退出后台',
-                style: TextStyle(
-                  color: _neon,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 16,
+                color: _textMain,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '词迹 · 黑客控制后台',
+                  '词迹控制台',
                   style: TextStyle(
-                    color: _neon,
-                    fontSize: 15.5,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
+                    color: _textMain,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 Text(
-                  '自动联动同步 · 保证全部数据严丝合缝',
-                  style: TextStyle(color: _cyan, fontSize: 11),
+                  '数据强一致联动 · 修改立即生效',
+                  style: TextStyle(fontSize: 11.5, color: _textSub),
                 ),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              color: _neon.withOpacity(0.14),
-              border: Border.all(color: _neon.withOpacity(0.5)),
+              borderRadius: BorderRadius.circular(999),
+              color: _emerald.withOpacity(0.12),
+              border: Border.all(color: _emerald.withOpacity(0.35)),
             ),
-            child: Text(
-              repo.currentBook.name,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: _neon,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6.5,
+                  height: 6.5,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _emerald,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  repo.currentBook.name,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: _emerald,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -239,47 +244,343 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     );
   }
 
-  Widget _buildTelemetryCard(AppRepository repo) {
+  Widget _buildHeroMetrics(AppRepository repo) {
     final pct = (repo.bookProgress * 100).toStringAsFixed(1);
-    return _HackerPanel(
-      title: '00 // 实时数据总览',
-      accent: _cyan,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _TelemetryChip('连续打卡', '${repo.streakDays} 天', _neon),
-          _TelemetryChip('累计打卡', '${repo.totalCheckinDays} 天', _cyan),
-          _TelemetryChip(
-            '已背单词',
-            '${repo.bookLearnedWords}/${repo.bookTotalWords} ($pct%)',
-            _neon,
+    return Row(
+      children: [
+        Expanded(
+          child: _MetricTile(
+            label: '连续打卡',
+            value: '${repo.streakDays}',
+            unit: '天',
+            accent: _emerald,
+            icon: Icons.local_fire_department_rounded,
           ),
-          _TelemetryChip('今日新学', '${repo.todayStudied} 词', _cyan),
-          _TelemetryChip('待复习', '${repo.dueReviewCount} 词', _amber),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _MetricTile(
+            label: '已背单词',
+            value: '${repo.bookLearnedWords}',
+            unit: '$pct%',
+            accent: _cyan,
+            icon: Icons.auto_stories_rounded,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _MetricTile(
+            label: '累计打卡',
+            value: '${repo.totalCheckinDays}',
+            unit: '天',
+            accent: _amber,
+            icon: Icons.verified_rounded,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Custom full-Chinese dark calendar with glowing checked-in badges on every marked day.
+  Widget _buildMarkedCalendarCard(AppRepository repo) {
+    final selectedKey = formatDateKey(_selectedDate);
+    final todayKey = formatDateKey(DateTime.now());
+    final firstWeekday = _calendarMonth.weekday; // 1=Mon..7=Sun
+    final daysInMonth =
+        DateTime(_calendarMonth.year, _calendarMonth.month + 1, 0).day;
+    final leadingBlanks = firstWeekday - 1;
+    final totalCells = leadingBlanks + daysInMonth;
+
+    return _ObsidianCard(
+      title: '日历打卡标记',
+      subtitle: '绿标为已打卡，点任意日期修改并自动联动词数与连胜',
+      accent: _emerald,
+      trailing: GestureDetector(
+        onTap: () {
+          final now = DateTime.now();
+          setState(() {
+            _calendarMonth = DateTime(now.year, now.month, 1);
+            _loadDateFields(repo, now);
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            color: _cyan.withOpacity(0.12),
+          ),
+          child: const Text(
+            '回今天',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: _cyan,
+            ),
+          ),
+        ),
+      ),
+      child: Column(
+        children: [
+          // Month switcher
+          Row(
+            children: [
+              _CircleIconBtn(
+                icon: Icons.chevron_left_rounded,
+                onTap: () => _shiftMonth(-1),
+              ),
+              Expanded(
+                child: Text(
+                  '${_calendarMonth.year} 年 ${_calendarMonth.month} 月',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: _textMain,
+                  ),
+                ),
+              ),
+              _CircleIconBtn(
+                icon: Icons.chevron_right_rounded,
+                onTap: () => _shiftMonth(1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Weekday header
+          Row(
+            children: const ['一', '二', '三', '四', '五', '六', '日']
+                .map(
+                  (d) => Expanded(
+                    child: Center(
+                      child: Text(
+                        d,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: _textSub,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 8),
+          // Calendar grid with explicit checked-in badges
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: totalCells,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+            ),
+            itemBuilder: (context, idx) {
+              if (idx < leadingBlanks) return const SizedBox.shrink();
+              final day = idx - leadingBlanks + 1;
+              final date = DateTime(_calendarMonth.year, _calendarMonth.month, day);
+              final key = formatDateKey(date);
+              final checkedIn = repo.recordsByDate[key]?.checkedIn ?? false;
+              final isSelected = key == selectedKey;
+              final isToday = key == todayKey;
+
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _loadDateFields(repo, date));
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    gradient: checkedIn
+                        ? LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              _emerald.withOpacity(0.32),
+                              _emerald.withOpacity(0.14),
+                            ],
+                          )
+                        : null,
+                    color: checkedIn ? null : Colors.white.withOpacity(0.035),
+                    border: Border.all(
+                      width: isSelected ? 1.8 : (isToday ? 1.2 : 0.8),
+                      color: isSelected
+                          ? _amber
+                          : (isToday
+                              ? _cyan
+                              : (checkedIn
+                                  ? _emerald.withOpacity(0.55)
+                                  : Colors.white.withOpacity(0.07))),
+                    ),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Text(
+                        '$day',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: (checkedIn || isSelected || isToday)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: checkedIn ? _emerald : _textMain,
+                        ),
+                      ),
+                      if (checkedIn)
+                        Positioned(
+                          top: 3,
+                          right: 3,
+                          child: Icon(
+                            Icons.check_circle_rounded,
+                            size: 10,
+                            color: _emerald.withOpacity(0.95),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          // Legend
+          Row(
+            children: [
+              Icon(Icons.check_circle_rounded, size: 12, color: _emerald),
+              const SizedBox(width: 4),
+              const Text('已打卡', style: TextStyle(fontSize: 11, color: _textSub)),
+              const SizedBox(width: 12),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: _cyan, width: 1.2),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text('今天', style: TextStyle(fontSize: 11, color: _textSub)),
+              const SizedBox(width: 12),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: _amber, width: 1.4),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Text('已选中', style: TextStyle(fontSize: 11, color: _textSub)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(color: Colors.white.withOpacity(0.08), height: 1),
+          const SizedBox(height: 12),
+
+          // Selected date editor
+          Row(
+            children: [
+              Text(
+                selectedKey == todayKey ? '$selectedKey（今天）' : selectedKey,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: _amber,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                _selectedDateCheckedIn ? '设为已打卡' : '设为未打卡',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _selectedDateCheckedIn ? _emerald : _textSub,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Switch(
+                value: _selectedDateCheckedIn,
+                activeColor: _emerald,
+                onChanged: (v) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _selectedDateCheckedIn = v);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _ObsidianInput(
+                  controller: _dateStudiedCtrl,
+                  label: '该日新学词数',
+                  isNumber: true,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ObsidianInput(
+                  controller: _dateReviewedCtrl,
+                  label: '该日复习词数',
+                  isNumber: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _ObsidianInput(controller: _dateNoteCtrl, label: '该日学习心得（可选）'),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: _ObsidianButton(
+              label: '应用该日打卡并联动同步',
+              color: _emerald,
+              filled: true,
+              onTap: () async {
+                final studied =
+                    int.tryParse(_dateStudiedCtrl.text) ?? repo.dailyGoal;
+                final reviewed = int.tryParse(_dateReviewedCtrl.text) ?? 0;
+                final res = await repo.hackSetConsistentDateCheckin(
+                  dateKey: selectedKey,
+                  checkedIn: _selectedDateCheckedIn,
+                  studiedCount: studied,
+                  reviewedCount: reviewed,
+                  note: _dateNoteCtrl.text,
+                );
+                if (!mounted) return;
+                setState(() => _syncSummaryInputs(repo));
+                final sign = res.wordsDelta >= 0
+                    ? '+${res.wordsDelta}'
+                    : '${res.wordsDelta}';
+                _appendLog(
+                  '$selectedKey → ${_selectedDateCheckedIn ? "已打卡" : "未打卡"}（已背 $sign 词，连胜 ${res.streakDays} 天）',
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildStreakAndLearnedCard(AppRepository repo) {
-    return _HackerPanel(
-      title: '01 // 连续打卡 & 已背词数（自动联动）',
-      accent: _neon,
+    return _ObsidianCard(
+      title: '连续打卡 & 已背单词联动调节',
+      subtitle: '自动保持打卡天数与词书进度一致，绝不矛盾',
+      accent: _cyan,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '调整连续打卡天数（会自动同步补齐对应已背词数）：',
-            style: TextStyle(fontSize: 12, color: Colors.white70),
-          ),
-          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [7, 30, 100, 365].map((days) {
-              return _HackerActionButton(
-                label: '连续 $days 天',
+              return _ObsidianButton(
+                label: '连胜 $days 天',
                 color: _amber,
                 onTap: () => _applyStreak(repo, days),
               );
@@ -289,43 +590,38 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
           Row(
             children: [
               Expanded(
-                child: _HackerInput(
+                child: _ObsidianInput(
                   controller: _streakCtrl,
                   label: '目标连续打卡天数',
                   isNumber: true,
                 ),
               ),
               const SizedBox(width: 10),
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '同步连胜',
-                color: _neon,
+                color: _emerald,
                 onTap: () =>
                     _applyStreak(repo, int.tryParse(_streakCtrl.text) ?? 0),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Divider(color: _neon.withOpacity(0.22), height: 1),
+          Divider(color: Colors.white.withOpacity(0.08), height: 1),
           const SizedBox(height: 12),
-          const Text(
-            '调整当前词书已背单词总数（会自动联动今日新学与打卡状态）：',
-            style: TextStyle(fontSize: 12, color: Colors.white70),
-          ),
-          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: _HackerInput(
+                child: _ObsidianInput(
                   controller: _learnedCtrl,
                   label: '目标已背词数 (0~${repo.bookTotalWords})',
                   isNumber: true,
                 ),
               ),
               const SizedBox(width: 10),
-              _HackerActionButton(
-                label: '同步已背数',
+              _ObsidianButton(
+                label: '同步词数',
                 color: _cyan,
-                onTap: () => _applyLearnedCount(
+                onTap: () => _applyLearned(
                   repo,
                   int.tryParse(_learnedCtrl.text) ?? repo.bookLearnedWords,
                 ),
@@ -337,22 +633,20 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '+50 词',
                 color: _cyan,
-                onTap: () =>
-                    _applyLearnedCount(repo, repo.bookLearnedWords + 50),
+                onTap: () => _applyLearned(repo, repo.bookLearnedWords + 50),
               ),
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '+200 词',
                 color: _cyan,
-                onTap: () =>
-                    _applyLearnedCount(repo, repo.bookLearnedWords + 200),
+                onTap: () => _applyLearned(repo, repo.bookLearnedWords + 200),
               ),
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '100% 通关',
-                color: _neon,
-                onTap: () => _applyLearnedCount(repo, repo.bookTotalWords),
+                color: _emerald,
+                onTap: () => _applyLearned(repo, repo.bookTotalWords),
               ),
             ],
           ),
@@ -361,142 +655,26 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     );
   }
 
-  Future<void> _applyStreak(AppRepository repo, int targetDays) async {
-    final res = await repo.hackSetConsistentStreak(targetDays);
+  Future<void> _applyStreak(AppRepository repo, int days) async {
+    final res = await repo.hackSetConsistentStreak(days);
     if (!mounted) return;
     setState(() => _syncSummaryInputs(repo));
-    _appendLog(
-      '连续打卡已同步为 ${res.streakDays} 天（自动补齐已背单词 +${res.wordsSynced} 词）',
-    );
+    _appendLog('连续打卡已设为 ${res.streakDays} 天（同步补齐 +${res.wordsSynced} 词）');
   }
 
-  Future<void> _applyLearnedCount(AppRepository repo, int targetCount) async {
-    final res = await repo.hackSetConsistentLearnedCount(targetCount);
+  Future<void> _applyLearned(AppRepository repo, int count) async {
+    final res = await repo.hackSetConsistentLearnedCount(count);
     if (!mounted) return;
     setState(() => _syncSummaryInputs(repo));
     final sign = res.delta >= 0 ? '+${res.delta}' : '${res.delta}';
-    _appendLog(
-      '已背单词已同步为 ${res.learnedNow} 词（变化 $sign 词，今日记录与打卡已联动校准）',
-    );
+    _appendLog('已背词数已同步为 ${res.learnedNow} 词（变化 $sign 词）');
   }
 
-  Widget _buildDatePickerCheckinCard(AppRepository repo) {
-    final dateKey = formatDateKey(_selectedDate);
-    final isToday = dateKey == formatDateKey(DateTime.now());
-
-    return _HackerPanel(
-      title: '02 // 指定日期打卡（点选日历，自动联动词数与连胜）',
+  Widget _buildMaintenanceCard(AppRepository repo) {
+    return _ObsidianCard(
+      title: '词书切换与复习维护',
+      subtitle: '含全新四级 / 六级 / 考研 / 高中精炼核心词库',
       accent: _amber,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Visual calendar picker trigger
-          GestureDetector(
-            onTap: () => _pickDate(repo),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: Colors.black.withOpacity(0.55),
-                border: Border.all(color: _amber.withOpacity(0.75), width: 1.1),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month_rounded,
-                      color: _amber, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isToday ? '$dateKey（今天）' : dateKey,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: _amber,
-                      ),
-                    ),
-                  ),
-                  const Text(
-                    '点击选日期 ▾',
-                    style: TextStyle(fontSize: 12, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _HackerInput(
-                  controller: _dateStudiedCtrl,
-                  label: '该日新学词数',
-                  isNumber: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _HackerInput(
-                  controller: _dateReviewedCtrl,
-                  label: '该日复习词数',
-                  isNumber: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _HackerInput(controller: _dateNoteCtrl, label: '该日学习心得（可选）'),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Text(
-                '完成该日打卡：',
-                style: TextStyle(fontSize: 12.5, color: _amber),
-              ),
-              Switch(
-                value: _selectedDateCheckedIn,
-                activeColor: _amber,
-                onChanged: (v) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _selectedDateCheckedIn = v);
-                },
-              ),
-              const Spacer(),
-              _HackerActionButton(
-                label: '应用并联动同步',
-                color: _amber,
-                onTap: () async {
-                  final studied =
-                      int.tryParse(_dateStudiedCtrl.text) ?? repo.dailyGoal;
-                  final reviewed = int.tryParse(_dateReviewedCtrl.text) ?? 0;
-                  final res = await repo.hackSetConsistentDateCheckin(
-                    dateKey: dateKey,
-                    checkedIn: _selectedDateCheckedIn,
-                    studiedCount: studied,
-                    reviewedCount: reviewed,
-                    note: _dateNoteCtrl.text,
-                  );
-                  if (!mounted) return;
-                  setState(() => _syncSummaryInputs(repo));
-                  final deltaTxt = res.wordsDelta >= 0
-                      ? '+${res.wordsDelta}'
-                      : '${res.wordsDelta}';
-                  _appendLog(
-                    '$dateKey 已设为「${_selectedDateCheckedIn ? "已打卡" : "未打卡"}」'
-                    ' → 已背单词 $deltaTxt 词，当前连续打卡 ${res.streakDays} 天',
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickMaintenanceCard(AppRepository repo) {
-    return _HackerPanel(
-      title: '03 // 词书切换、复习队列与重置',
-      accent: _cyan,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -505,42 +683,43 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
             runSpacing: 8,
             children: repo.allBooks.map((book) {
               final active = book.id == repo.currentBookId;
-              return _HackerActionButton(
+              return _ObsidianButton(
                 label: active ? '✓ ${book.name}' : book.name,
-                color: active ? _neon : _cyan,
+                color: active ? _emerald : _cyan,
+                filled: active,
                 onTap: () async {
                   await repo.setCurrentBook(book.id);
                   if (!mounted) return;
                   setState(() => _syncSummaryInputs(repo));
-                  _appendLog('已切换当前词书 -> 「${book.name}」');
+                  _appendLog('切换词书 → ${book.name}');
                 },
               );
             }).toList(),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '生成 30 待复习',
                 color: _amber,
                 onTap: () async {
                   final n = await repo.hackForceDueReviews(limit: 30);
-                  _appendLog('已将 $n 个已学词设为今日待复习');
+                  _appendLog('已生成 $n 个今日待复习单词');
                 },
               ),
-              _HackerActionButton(
+              _ObsidianButton(
                 label: '清空今日待复习',
-                color: _neon,
+                color: _emerald,
                 onTap: () async {
                   final n = await repo.hackClearDueReviews();
-                  _appendLog('已将 $n 个今日待复习单词延后 30 天');
+                  _appendLog('已顺延 $n 个待复习单词');
                 },
               ),
-              _HackerActionButton(
-                label: '重置全部数据',
-                color: _danger,
+              _ObsidianButton(
+                label: '重置全部进度',
+                color: _rose,
                 onTap: () => _confirmReset(repo),
               ),
             ],
@@ -554,33 +733,29 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0A140E),
+        backgroundColor: const Color(0xFF0F1829),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: _danger, width: 1.2),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: _rose.withOpacity(0.5), width: 1),
         ),
         title: const Text(
-          '高危确认 // 重置全部个人数据',
-          style: TextStyle(
-            color: _danger,
-            fontSize: 15.5,
-            fontWeight: FontWeight.w700,
-          ),
+          '确认重置全部进度？',
+          style: TextStyle(color: _rose, fontSize: 16, fontWeight: FontWeight.w700),
         ),
         content: const Text(
-          '将清空所有已背词进度、打卡记录和收藏夹（保留词库）。确认执行？',
-          style: TextStyle(fontSize: 13.5, color: Colors.white70),
+          '将清空所有已背词进度、历史打卡记录与收藏夹（四套精炼词库保留）。',
+          style: TextStyle(fontSize: 13.5, color: _textSub),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消', style: TextStyle(color: Colors.white54)),
+            child: const Text('取消', style: TextStyle(color: _textSub)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text(
               '确认重置',
-              style: TextStyle(color: _danger, fontWeight: FontWeight.w700),
+              style: TextStyle(color: _rose, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -590,31 +765,31 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
       await repo.hackResetAllUserData();
       if (!mounted) return;
       setState(() => _syncSummaryInputs(repo));
-      _appendLog('已彻底重置所有学习进度与打卡记录');
+      _appendLog('已重置全部学习进度与打卡记录');
     }
   }
 
-  Widget _buildTerminalLogBox() {
+  Widget _buildCompactLogBar() {
     return Container(
-      height: 98,
+      height: 68,
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       decoration: BoxDecoration(
-        color: const Color(0xF5020704),
-        border: Border(
-          top: BorderSide(color: _neon.withOpacity(0.42), width: 1),
-        ),
+        color: const Color(0xF0050911),
+        border: Border(top: BorderSide(color: Colors.white.withOpacity(0.08))),
       ),
       child: ListView.builder(
         itemCount: _logs.length,
         itemBuilder: (_, idx) => Padding(
-          padding: const EdgeInsets.only(bottom: 3),
+          padding: const EdgeInsets.only(bottom: 2),
           child: Text(
             _logs[idx],
             style: TextStyle(
-              fontSize: 11.5,
-              color: idx == 0 ? _neon : _neon.withOpacity(0.62),
+              fontSize: 11,
+              color: idx == 0 ? _emerald : _textSub.withOpacity(0.72),
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ),
@@ -622,38 +797,144 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
   }
 }
 
-class _HackerPanel extends StatelessWidget {
-  const _HackerPanel({
-    required this.title,
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.unit,
     required this.accent,
-    required this.child,
+    required this.icon,
   });
 
-  final String title;
+  final String label;
+  final String value;
+  final String unit;
   final Color accent;
-  final Widget child;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: _HackerConsolePageState._panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withOpacity(0.42), width: 1),
+        borderRadius: BorderRadius.circular(18),
+        color: _HackerConsolePageState._cardBg,
+        border: Border.all(color: Colors.white.withOpacity(0.09)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: accent,
-            ),
+          Row(
+            children: [
+              Icon(icon, size: 15, color: accent),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: _HackerConsolePageState._textSub,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: _HackerConsolePageState._textMain,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Text(
+                unit,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ObsidianCard extends StatelessWidget {
+  const _ObsidianCard({
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.child,
+    this.trailing,
+  });
+
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: _HackerConsolePageState._cardBg,
+        border: Border.all(color: Colors.white.withOpacity(0.09)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 3.5,
+                height: 16,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: _HackerConsolePageState._textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: _HackerConsolePageState._textSub,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: 14),
           child,
         ],
       ),
@@ -661,43 +942,32 @@ class _HackerPanel extends StatelessWidget {
   }
 }
 
-class _TelemetryChip extends StatelessWidget {
-  const _TelemetryChip(this.label, this.value, this.color);
+class _CircleIconBtn extends StatelessWidget {
+  const _CircleIconBtn({required this.icon, required this.onTap});
 
-  final String label;
-  final String value;
-  final Color color;
+  final IconData icon;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: color.withOpacity(0.10),
-        border: Border.all(color: color.withOpacity(0.35)),
-      ),
-      child: RichText(
-        text: TextSpan(
-          style: const TextStyle(fontSize: 11.5),
-          children: [
-            TextSpan(
-              text: '$label：',
-              style: TextStyle(color: color.withOpacity(0.78)),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(color: color, fontWeight: FontWeight.w700),
-            ),
-          ],
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: Colors.white.withOpacity(0.06),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
         ),
+        child: Icon(icon, size: 19, color: _HackerConsolePageState._textMain),
       ),
     );
   }
 }
 
-class _HackerInput extends StatelessWidget {
-  const _HackerInput({
+class _ObsidianInput extends StatelessWidget {
+  const _ObsidianInput({
     required this.controller,
     required this.label,
     this.isNumber = false,
@@ -713,62 +983,72 @@ class _HackerInput extends StatelessWidget {
       controller: controller,
       keyboardType: isNumber ? TextInputType.number : TextInputType.text,
       style: const TextStyle(
-        color: _HackerConsolePageState._neon,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w700,
+        color: _HackerConsolePageState._textMain,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(fontSize: 11.5, color: Colors.white60),
+        labelStyle: const TextStyle(
+          fontSize: 12,
+          color: _HackerConsolePageState._textSub,
+        ),
         isDense: true,
         filled: true,
-        fillColor: Colors.black.withOpacity(0.55),
+        fillColor: Colors.black.withOpacity(0.28),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(
-            color: _HackerConsolePageState._neon.withOpacity(0.35),
-          ),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.10)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: _HackerConsolePageState._neon),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(
+            color: _HackerConsolePageState._emerald,
+            width: 1.2,
+          ),
         ),
       ),
     );
   }
 }
 
-class _HackerActionButton extends StatelessWidget {
-  const _HackerActionButton({
+class _ObsidianButton extends StatelessWidget {
+  const _ObsidianButton({
     required this.label,
     required this.color,
     required this.onTap,
+    this.filled = false,
   });
 
   final String label;
   final Color color;
   final VoidCallback onTap;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        HapticFeedback.mediumImpact();
+        HapticFeedback.lightImpact();
         onTap();
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: color.withOpacity(0.14),
-          border: Border.all(color: color.withOpacity(0.75), width: 1),
+          borderRadius: BorderRadius.circular(12),
+          color: filled ? color : color.withOpacity(0.12),
+          border: Border.all(
+            color: filled ? color : color.withOpacity(0.45),
+            width: 1,
+          ),
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: color,
+            color: filled ? const Color(0xFF04140D) : color,
           ),
         ),
       ),
@@ -776,43 +1056,48 @@ class _HackerActionButton extends StatelessWidget {
   }
 }
 
-/// Static subtle cyber grid painted once onto a cached GPU layer.
-class _CyberGridPainter extends CustomPainter {
-  const _CyberGridPainter();
+class _ObsidianMeshPainter extends CustomPainter {
+  const _ObsidianMeshPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = const Color(0xFF00FF66).withOpacity(0.055)
-      ..strokeWidth = 0.7;
-
-    const step = 36.0;
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    final glowPaint = Paint()
+    final topGlow = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFF00FF66).withOpacity(0.09),
-          const Color(0xFF00FF66).withOpacity(0.0),
+          const Color(0xFF10E896).withOpacity(0.12),
+          const Color(0xFF10E896).withOpacity(0.0),
         ],
       ).createShader(
         Rect.fromCircle(
-          center: Offset(size.width * 0.5, size.height * 0.15),
-          radius: size.width * 0.7,
+          center: Offset(size.width * 0.15, size.height * 0.08),
+          radius: size.width * 0.65,
         ),
       );
     canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.15),
-      size.width * 0.7,
-      glowPaint,
+      Offset(size.width * 0.15, size.height * 0.08),
+      size.width * 0.65,
+      topGlow,
+    );
+
+    final rightGlow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFF38BDF8).withOpacity(0.10),
+          const Color(0xFF38BDF8).withOpacity(0.0),
+        ],
+      ).createShader(
+        Rect.fromCircle(
+          center: Offset(size.width * 0.88, size.height * 0.42),
+          radius: size.width * 0.55,
+        ),
+      );
+    canvas.drawCircle(
+      Offset(size.width * 0.88, size.height * 0.42),
+      size.width * 0.55,
+      rightGlow,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CyberGridPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ObsidianMeshPainter oldDelegate) => false;
 }

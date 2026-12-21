@@ -142,11 +142,48 @@ class AppRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const int _currentDictVersion = 2;
+
   Future<void> _seedIfNeeded() async {
     final db = _db!;
     final countResult = await db.rawQuery('SELECT COUNT(*) AS c FROM words');
     final existing = Sqflite.firstIntValue(countResult) ?? 0;
-    if (existing > 0) return;
+    final savedDictVer = _prefs?.getInt('dict_version') ?? 1;
+
+    if (existing > 0 && savedDictVer >= _currentDictVersion) return;
+
+    // Lossless migration: snapshot learned progress & favorites by (book_id, lower(word))
+    final savedProgress = <String, Map<String, Object?>>{};
+    final savedFavs = <String, int>{};
+    if (existing > 0) {
+      _initHint = '正在无损升级精炼词库（含全新六级）…';
+      notifyListeners();
+
+      final progRows = await db.rawQuery('''
+        SELECT w.book_id, LOWER(w.word) AS lw, wp.stage, wp.next_review_date,
+               wp.last_studied_date, wp.review_count
+        FROM word_progress wp
+        INNER JOIN words w ON w.id = wp.word_id
+      ''');
+      for (final r in progRows) {
+        savedProgress['${r['book_id']}|${r['lw']}'] = r;
+      }
+
+      final favRows = await db.rawQuery('''
+        SELECT w.book_id, LOWER(w.word) AS lw, f.created_at
+        FROM favorites f
+        INNER JOIN words w ON w.id = f.word_id
+      ''');
+      for (final r in favRows) {
+        savedFavs['${r['book_id']}|${r['lw']}'] = (r['created_at'] as int?) ?? 0;
+      }
+
+      await db.transaction((txn) async {
+        await txn.delete('word_progress');
+        await txn.delete('favorites');
+        await txn.delete('words');
+      });
+    }
 
     for (final book in SeedLoader.books) {
       _initHint = '正在导入「${book.name}」…';
@@ -168,6 +205,45 @@ class AppRepository extends ChangeNotifier {
         await batch.commit(noResult: true);
       });
     }
+
+    // Restore migrated progress & favorites onto new word IDs
+    if (savedProgress.isNotEmpty || savedFavs.isNotEmpty) {
+      final allNewWords = await db.rawQuery(
+        'SELECT id, book_id, LOWER(word) AS lw FROM words',
+      );
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final w in allNewWords) {
+          final key = '${w['book_id']}|${w['lw']}';
+          final newId = w['id'] as int;
+          final p = savedProgress[key];
+          if (p != null) {
+            batch.insert(
+              'word_progress',
+              {
+                'word_id': newId,
+                'stage': p['stage'],
+                'next_review_date': p['next_review_date'],
+                'last_studied_date': p['last_studied_date'],
+                'review_count': p['review_count'],
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          final f = savedFavs[key];
+          if (f != null) {
+            batch.insert(
+              'favorites',
+              {'word_id': newId, 'created_at': f},
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+        }
+        await batch.commit(noResult: true);
+      });
+    }
+
+    await _prefs?.setInt('dict_version', _currentDictVersion);
   }
 
   Future<void> refreshDashboard() async {

@@ -202,7 +202,7 @@ class _WordSearchPageState extends State<WordSearchPage> {
                       child: Text(
                         _currentBookOnly
                             ? '范围：仅 ${repo.currentBook.name}'
-                            : '范围：全部词库（高中 / 四级 / 考研）',
+                            : '范围：全部词库（高中 / 四级 / 六级 / 考研）',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
