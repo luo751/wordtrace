@@ -1,8 +1,9 @@
 {
-  "tag": "v3.3.1",
-  "version": "3.3.1",
-  "title": "词迹 v3.3.1 · 精修与原生无缝开屏",
-  "apkName": "wordtrace-v3.3.1-arm64.apk",
-  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.3.1/wordtrace-v3.3.1-arm64.apk",
-  "notes": "1. 修复首页与背词页进度条满格显示问题，升级为自绘圆角胶囊进度条。\n2. 修复「我的」页数据栏偏左对齐及底部「检查应用更新」被导航栏遮挡裁切的问题。\n3. 修复黑客后台日历选中日期白框底边裁切、按钮高低不齐及输入框提示截断。\n4. 精修 Android 12+ 原生开屏衔接：彻底杜绝动画抢跑，系统开屏图标原地旋转交叉淡出、3D 水晶在完全同一像素位置无缝接棒放大旋转落位。"
+  "tag": "v3.4.0",
+  "version": "3.4.0",
+  "title": "词迹 v3.4.0 · 旗舰矢量图标与全浮窗美学",
+  "apkName": "wordtrace-v3.4.0-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.4.0/wordtrace-v3.4.0-arm64.apk",
+  "apkSize": 2950000,
+  "notes": "1. 全站替换 Apple 风格精致矢量图标：彻底移除系统彩色 Emoji，首页顶栏、双 Tab 底部胶囊与「我的」菜单全面升级为柔光圆角着色底托 + 自绘矢量线描图标，搭配按压微缩弹簧触感。\n2. 「学习偏好与外观」全套居中液态玻璃浮窗：每日目标、出词顺序、学习模式、主题模式全部改为精致选项浮窗（带说明与选中勾选态）。\n3. 更新弹窗新增安装包体积标签与实时下载进度（已下载 X.XX MB / Y.YY MB）。\n4. 修复「我的」页滚动时标题与顶部状态栏时间重叠的问题。"
 }

@@ -103,6 +103,7 @@ object UpdateService {
                                     notes = j.optString("notes", "性能优化与体验升级"),
                                     apkUrl = apkUrl,
                                     apkName = j.optString("apkName", "wordtrace-v$ver-arm64.apk"),
+                                    apkSize = j.optLong("apkSize", 0L),
                                 )
                             } else null
                         } else {
@@ -129,11 +130,18 @@ object UpdateService {
         }
     }
 
+    fun formatSize(bytes: Long): String {
+        if (bytes <= 0L) return "约 3 MB"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1.0) String.format(java.util.Locale.US, "%.2f MB", mb)
+        else String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    }
+
     suspend fun downloadApk(
         context: Context,
         release: AppReleaseInfo,
         onStatus: (String) -> Unit,
-        onProgress: (Float) -> Unit,
+        onProgress: (Float, Long, Long) -> Unit,
     ): File? = withContext(Dispatchers.IO) {
         withContext(Dispatchers.Main) { onStatus("正在并发测速 6 条下载线路…") }
         val ranked = coroutineScope {
@@ -172,7 +180,7 @@ object UpdateService {
                     conn.disconnect()
                     continue
                 }
-                val total = conn.contentLengthLong.coerceAtLeast(1L)
+                val total = conn.contentLengthLong.coerceAtLeast(release.apkSize).coerceAtLeast(1L)
                 var downloaded = 0L
                 val buf = ByteArray(16 * 1024)
                 conn.inputStream.use { input ->
@@ -183,7 +191,7 @@ object UpdateService {
                             out.write(buf, 0, n)
                             downloaded += n
                             val pct = (downloaded.toFloat() / total).coerceIn(0f, 1f)
-                            withContext(Dispatchers.Main) { onProgress(pct) }
+                            withContext(Dispatchers.Main) { onProgress(pct, downloaded, total) }
                         }
                     }
                 }

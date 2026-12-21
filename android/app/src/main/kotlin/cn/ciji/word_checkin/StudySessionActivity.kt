@@ -160,8 +160,8 @@ class StudySessionActivity : AppCompatActivity() {
         // Main Word Card
         val wordCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassCardDrawable(26f)
-            setPadding(dp(22), dp(22), dp(22), dp(22))
+            background = liquidGlassSurface(28f)
+            setPadding(dp(22), dp(22), dp(22), dp(24))
         }
 
         // Top tags row: importance + favorite
@@ -186,45 +186,44 @@ class StudySessionActivity : AppCompatActivity() {
         )
         tagRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         var fav = repo.isFavorite(w.id)
-        val favTv = TextView(this).apply {
-            text = if (fav) "★ 已收藏" else "☆ 收藏"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (fav) AppColors.AMBER else textSub())
-            background = glassPillDrawable(if (fav) AppColors.AMBER else null)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            setOnClickListener {
-                scope.launch {
-                    fav = repo.toggleFavorite(w.id)
-                    text = if (fav) "★ 已收藏" else "☆ 收藏"
-                    setTextColor(if (fav) AppColors.AMBER else textSub())
-                    background = glassPillDrawable(if (fav) AppColors.AMBER else null)
-                }
+        val favPill = GlyphLabelPill(this, Glyph.STAR, textSub(), 12f, 13).apply {
+            setPadding(dp(11), dp(6), dp(12), dp(6))
+        }
+        paintFavoritePill(favPill, fav)
+        favPill.attachPressBounce {
+            scope.launch {
+                fav = repo.toggleFavorite(w.id)
+                paintFavoritePill(favPill, fav)
             }
         }
-        tagRow.addView(favTv)
+        tagRow.addView(favPill)
         wordCard.addView(tagRow)
 
         // Word & Phonetic
         wordCard.addView(
             TextView(this).apply {
                 text = w.word
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 36f)
                 typeface = Typeface.DEFAULT_BOLD
+                letterSpacing = -0.015f
                 setTextColor(textPrimary())
                 gravity = Gravity.CENTER
                 setPadding(0, dp(20), 0, dp(8))
             },
         )
-        val phonBtn = TextView(this).apply {
-            text = if (w.phonetic.isNotBlank()) "🔊  ${w.phonetic}" else "🔊  点击朗读"
-            typeface = IpaFont.get(this@StudySessionActivity)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(if (isDarkTheme()) AppColors.PRIMARY_LIGHT else AppColors.PRIMARY)
+        val phonBtn = GlyphLabelPill(
+            this,
+            Glyph.SPEAKER,
+            if (isDarkTheme()) AppColors.PRIMARY_LIGHT else AppColors.PRIMARY,
+            14f,
+            15,
+        ).apply {
+            label.text = if (w.phonetic.isNotBlank()) w.phonetic else "点击朗读"
+            label.typeface = IpaFont.get(this@StudySessionActivity)
             background = glassPillDrawable(AppColors.PRIMARY)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            setOnClickListener { TtsSpeaker.speak(this@StudySessionActivity, w.word) }
+            setPadding(dp(14), dp(7), dp(14), dp(7))
         }
+        phonBtn.attachPressBounce { TtsSpeaker.speak(this@StudySessionActivity, w.word) }
         wordCard.addView(
             phonBtn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -319,14 +318,14 @@ class StudySessionActivity : AppCompatActivity() {
 
             if (answered) {
                 val nextBtn = TextView(this).apply {
-                    text = "下一词 →"
+                    text = "下一词"
                     gravity = Gravity.CENTER
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.WHITE)
                     background = glassPillDrawable(AppColors.PRIMARY, filled = true)
                     setPadding(0, dp(14), 0, dp(14))
-                    setOnClickListener { prepareWord(idx + 1) }
+                    attachPressBounce { prepareWord(idx + 1) }
                 }
                 bottomBar.addView(nextBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             } else {
@@ -398,10 +397,24 @@ class StudySessionActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = glassCardDrawable(28f)
+            background = liquidGlassSurface(28f)
             setPadding(dp(24), dp(36), dp(24), dp(36))
         }
-        box.addView(TextView(this).apply { text = "🎉"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 48f) })
+        val trophy = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(blendWithWhite(AppColors.AMBER, 0.25f), AppColors.ORANGE),
+            ).apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setStroke(dp(2), 0x66FFFFFF)
+            }
+            elevation = dpf(6f)
+        }
+        trophy.addView(
+            VectorGlyphView(this, Glyph.TROPHY, Color.WHITE, 2.4f),
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER),
+        )
+        box.addView(trophy, LinearLayout.LayoutParams(dp(76), dp(76)).apply { bottomMargin = dp(6) })
         box.addView(
             TextView(this).apply {
                 text = if (isReview) "本轮复习完成！" else "本组学习完成！"
@@ -428,7 +441,7 @@ class StudySessionActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = glassPillDrawable(AppColors.PRIMARY, filled = true)
             setPadding(0, dp(14), 0, dp(14))
-            setOnClickListener { finish() }
+            attachPressBounce { finish() }
         }
         bottomBar.addView(doneBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

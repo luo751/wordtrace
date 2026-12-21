@@ -46,13 +46,23 @@ class WordSearchActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(buildBackHeader("查词", "支持中英文即时检索"))
 
+        val searchWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = liquidGlassSurface(22f)
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+        }
+        searchWrap.addView(
+            VectorGlyphView(this, Glyph.SEARCH, textSub(), 2f),
+            LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10) },
+        )
         val searchBox = EditText(this).apply {
             hint = "输入英文单词或中文释义…"
             setHintTextColor(textSub())
             setTextColor(textPrimary())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            background = glassCardDrawable(20f)
-            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = null
+            setPadding(0, dp(10), 0, dp(10))
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setOnEditorActionListener { _, actionId, _ ->
@@ -69,8 +79,9 @@ class WordSearchActivity : AppCompatActivity() {
                 }
             })
         }
+        searchWrap.addView(searchBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(
-            searchBox,
+            searchWrap,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(18), dp(4), dp(18), dp(12))
             },
@@ -134,9 +145,9 @@ class WordSearchActivity : AppCompatActivity() {
         for (w in list) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = glassCardDrawable(18f)
+                background = liquidGlassSurface(18f)
                 setPadding(dp(16), dp(12), dp(16), dp(12))
-                setOnClickListener { showWordPreviewDialog(w, repo, scope) }
+                attachPressBounce(0.98f) { showWordPreviewDialog(w, repo, scope) }
             }
             val top = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

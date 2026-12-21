@@ -20,8 +20,8 @@ android {
         applicationId = "cn.ciji.word_checkin"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "3.3.1"
+        versionCode = 32
+        versionName = "3.4.0"
         resourceConfigurations += listOf("zh", "en")
     }
 

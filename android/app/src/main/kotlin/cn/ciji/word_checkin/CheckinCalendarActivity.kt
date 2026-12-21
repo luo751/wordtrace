@@ -59,16 +59,16 @@ class CheckinCalendarActivity : AppCompatActivity() {
             setPadding(dp(18), dp(4), dp(18), 0)
         }
 
-        // Top 2 cards
+        // Top 2 cards (vector glyphs, no emojis)
         val statRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        statRow.addView(buildTopStat("🔥 连续打卡", AppColors.AMBER) { streakTv = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
-        statRow.addView(buildTopStat("📅 累计打卡", AppColors.PRIMARY) { totalTv = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        statRow.addView(buildTopStat(Glyph.FLAME, "连续打卡", AppColors.AMBER) { streakTv = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+        statRow.addView(buildTopStat(Glyph.CALENDAR, "累计打卡", AppColors.PRIMARY) { totalTv = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         body.addView(statRow)
 
         // Calendar Card
         val calCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassCardDrawable(24f)
+            background = liquidGlassSurface(24f)
             setPadding(dp(14), dp(16), dp(14), dp(16))
         }
         val navRow = LinearLayout(this).apply {
@@ -76,12 +76,9 @@ class CheckinCalendarActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), 0, dp(6), dp(10))
         }
-        val prev = TextView(this).apply {
-            text = "‹"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            setTextColor(textPrimary())
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            setOnClickListener { calMonth.add(Calendar.MONTH, -1); renderCalendar() }
+        val prev = glassCircleButton(Glyph.BACK, textPrimary(), 34) {
+            calMonth.add(Calendar.MONTH, -1)
+            renderCalendar()
         }
         monthTv = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -89,16 +86,13 @@ class CheckinCalendarActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textPrimary())
         }
-        val next = TextView(this).apply {
-            text = "›"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            setTextColor(textPrimary())
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            setOnClickListener { calMonth.add(Calendar.MONTH, 1); renderCalendar() }
+        val next = glassCircleButton(Glyph.CHEVRON, textPrimary(), 34) {
+            calMonth.add(Calendar.MONTH, 1)
+            renderCalendar()
         }
-        navRow.addView(prev)
+        navRow.addView(prev, LinearLayout.LayoutParams(dp(34), dp(34)))
         navRow.addView(monthTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        navRow.addView(next)
+        navRow.addView(next, LinearLayout.LayoutParams(dp(34), dp(34)))
         calCard.addView(navRow)
 
         gridHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -113,7 +107,7 @@ class CheckinCalendarActivity : AppCompatActivity() {
         // Selected Date Detail + Note
         val detailCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassCardDrawable(24f)
+            background = liquidGlassSurface(24f)
             setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         detailTitleTv = TextView(this).apply {
@@ -142,7 +136,7 @@ class CheckinCalendarActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = glassPillDrawable(AppColors.PRIMARY, filled = true)
             setPadding(0, dp(11), 0, dp(11))
-            setOnClickListener {
+            attachPressBounce {
                 scope.launch {
                     repo.saveDailyNote(selectedDateKey, noteInput.text.toString())
                     Toast.makeText(this@CheckinCalendarActivity, "已保存日记", Toast.LENGTH_SHORT).show()
@@ -167,10 +161,12 @@ class CheckinCalendarActivity : AppCompatActivity() {
 
         col.addView(body)
         scroll.addView(col)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val pageHost = FrameLayout(this)
+        pageHost.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(pageHost, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            scroll.setPadding(0, sys.top, 0, sys.bottom)
+            pageHost.setPadding(0, sys.top, 0, sys.bottom)
             insets
         }
         setContentView(root)
@@ -182,13 +178,27 @@ class CheckinCalendarActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun buildTopStat(label: String, tint: Int, bind: (TextView) -> Unit): LinearLayout {
+    private fun buildTopStat(glyph: Glyph, label: String, tint: Int, bind: (TextView) -> Unit): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassCardDrawable(22f, tint)
+            background = liquidGlassSurface(22f, tint)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        box.addView(TextView(this).apply { text = label; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(textSub()) })
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(VectorGlyphView(this, glyph, tint, 2f), LinearLayout.LayoutParams(dp(15), dp(15)))
+        titleRow.addView(
+            TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Fonts.medium
+                setTextColor(textSub())
+                setPadding(dp(6), 0, 0, 0)
+            },
+        )
+        box.addView(titleRow)
         val v = TextView(this).apply {
             text = "0 天"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
@@ -277,7 +287,7 @@ class CheckinCalendarActivity : AppCompatActivity() {
         val rec = repo.recordsByDate[selectedDateKey]
         detailTitleTv.text = if (selectedDateKey == WordRepository.todayKey()) "今天 ($selectedDateKey)" else selectedDateKey
         detailSubTv.text = if (rec != null) {
-            "新学 ${rec.studiedCount} 词 · 复习 ${rec.reviewedCount} 词 · ${if (rec.checkedIn) "✓ 已打卡" else "未打卡"}"
+            "新学 ${rec.studiedCount} 词 · 复习 ${rec.reviewedCount} 词 · ${if (rec.checkedIn) "已打卡" else "未打卡"}"
         } else {
             "当日暂无学习记录"
         }

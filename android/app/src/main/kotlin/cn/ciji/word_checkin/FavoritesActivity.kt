@@ -60,24 +60,40 @@ class FavoritesActivity : AppCompatActivity() {
         listCol.removeAllViews()
         val favs = repo.favoriteWords
         if (favs.isEmpty()) {
-            listCol.addView(
+            val emptyBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(64), 0, 0)
+            }
+            emptyBox.addView(buildIconBadge(Glyph.STAR, AppColors.AMBER, 52, solid = false), LinearLayout.LayoutParams(dp(52), dp(52)))
+            emptyBox.addView(
                 TextView(this).apply {
-                    text = "暂无收藏单词\n背词或查词时点击 ☆ 即可收藏"
+                    text = "暂无收藏单词"
                     gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(textSub())
-                    setPadding(0, dp(64), 0, 0)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(textPrimary())
+                    setPadding(0, dp(14), 0, dp(4))
                 },
             )
+            emptyBox.addView(
+                TextView(this).apply {
+                    text = "背词或查词时点击右上角星标即可收藏"
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setTextColor(textSub())
+                },
+            )
+            listCol.addView(emptyBox)
             return
         }
         for (w in favs) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = glassCardDrawable(20f)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                setOnClickListener { showWordPreviewDialog(w, repo, scope) }
+                background = liquidGlassSurface(20f)
+                setPadding(dp(16), dp(14), dp(14), dp(14))
+                attachPressBounce(0.98f) { showWordPreviewDialog(w, repo, scope) }
             }
             val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             textCol.addView(
@@ -97,20 +113,20 @@ class FavoritesActivity : AppCompatActivity() {
                 },
             )
             card.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            card.addView(
-                TextView(this).apply {
-                    text = "★"
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                    setTextColor(AppColors.AMBER)
-                    setPadding(dp(12), dp(6), dp(4), dp(6))
-                    setOnClickListener {
-                        scope.launch {
-                            repo.toggleFavorite(w.id)
-                            renderList()
-                        }
+            val starBtn = FrameLayout(this).apply {
+                background = glassPillDrawable(AppColors.AMBER)
+                attachPressBounce(0.88f) {
+                    scope.launch {
+                        repo.toggleFavorite(w.id)
+                        renderList()
                     }
-                },
+                }
+            }
+            starBtn.addView(
+                VectorGlyphView(this, Glyph.STAR_FILLED, AppColors.AMBER, 1.9f),
+                FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER),
             )
+            card.addView(starBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(10) })
             listCol.addView(
                 card,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

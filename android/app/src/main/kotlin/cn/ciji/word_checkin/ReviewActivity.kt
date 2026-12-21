@@ -37,18 +37,36 @@ class ReviewActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = glassCardDrawable(26f)
-            setPadding(dp(22), dp(28), dp(22), dp(26))
+            background = liquidGlassSurface(28f)
+            setPadding(dp(22), dp(30), dp(22), dp(26))
         }
         val hasDue = repo.dueReviewCount > 0
-        card.addView(
-            TextView(this).apply {
-                text = if (hasDue) "${repo.dueReviewCount}" else "✓"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 44f)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (hasDue) AppColors.PRIMARY else AppColors.KNOW)
-            },
-        )
+        if (hasDue) {
+            card.addView(
+                TextView(this).apply {
+                    text = "${repo.dueReviewCount}"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 48f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (isDarkTheme()) AppColors.PRIMARY_LIGHT else AppColors.PRIMARY)
+                },
+            )
+        } else {
+            val doneCircle = FrameLayout(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(blendWithWhite(AppColors.KNOW, 0.25f), AppColors.KNOW),
+                ).apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setStroke(dp(2), 0x66FFFFFF)
+                }
+                elevation = dpf(4f)
+            }
+            doneCircle.addView(
+                VectorGlyphView(this, Glyph.CHECK, Color.WHITE, 2.8f),
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER),
+            )
+            card.addView(doneCircle, LinearLayout.LayoutParams(dp(64), dp(64)).apply { bottomMargin = dp(6) })
+        }
         card.addView(
             TextView(this).apply {
                 text = if (hasDue) "今日有 ${repo.dueReviewCount} 个单词到达复习节点" else "今日复习任务已全部清空"
@@ -74,7 +92,7 @@ class ReviewActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             background = glassPillDrawable(AppColors.PRIMARY, filled = true)
             setPadding(dp(28), dp(13), dp(28), dp(13))
-            setOnClickListener {
+            attachPressBounce {
                 if (hasDue) {
                     startActivity(Intent(this@ReviewActivity, StudySessionActivity::class.java).apply { putExtra("is_review", true) })
                     finish()
@@ -88,10 +106,12 @@ class ReviewActivity : AppCompatActivity() {
 
         col.addView(body)
         scroll.addView(col)
-        root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val pageHost = FrameLayout(this)
+        pageHost.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(pageHost, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            scroll.setPadding(0, sys.top, 0, sys.bottom)
+            pageHost.setPadding(0, sys.top, 0, sys.bottom)
             insets
         }
         setContentView(root)

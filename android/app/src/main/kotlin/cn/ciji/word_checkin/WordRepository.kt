@@ -458,6 +458,12 @@ class WordRepository private constructor(private val appContext: Context) {
         withContext(Dispatchers.Main) { notifyListeners() }
     }
 
+    suspend fun setStudyOrderMode(mode: StudyOrderMode) = withContext(Dispatchers.IO) {
+        studyOrderMode = mode
+        writePrefInt("study_order_mode", mode.index)
+        withContext(Dispatchers.Main) { notifyListeners() }
+    }
+
     suspend fun cycleStudyOrderMode(): StudyOrderMode = withContext(Dispatchers.IO) {
         studyOrderMode = studyOrderMode.next()
         writePrefInt("study_order_mode", studyOrderMode.index)
@@ -465,11 +471,23 @@ class WordRepository private constructor(private val appContext: Context) {
         studyOrderMode
     }
 
+    suspend fun setStudyQuizMode(mode: StudyQuizMode) = withContext(Dispatchers.IO) {
+        studyQuizMode = mode
+        writePrefInt("study_quiz_mode", mode.index)
+        withContext(Dispatchers.Main) { notifyListeners() }
+    }
+
     suspend fun toggleStudyQuizMode(): StudyQuizMode = withContext(Dispatchers.IO) {
         studyQuizMode = studyQuizMode.toggle()
         writePrefInt("study_quiz_mode", studyQuizMode.index)
         withContext(Dispatchers.Main) { notifyListeners() }
         studyQuizMode
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) = withContext(Dispatchers.IO) {
+        themeMode = mode
+        writePrefInt("theme_mode", mode.index)
+        withContext(Dispatchers.Main) { notifyListeners() }
     }
 
     suspend fun cycleThemeMode(): AppThemeMode = withContext(Dispatchers.IO) {
