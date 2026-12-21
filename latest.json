@@ -1,8 +1,8 @@
 {
-  "tag": "v3.3.0",
-  "version": "3.3.0",
-  "title": "词迹 v3.3.0 · 纯原生 Kotlin 极速版",
-  "apkName": "wordtrace-v3.3.0-arm64.apk",
-  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.3.0/wordtrace-v3.3.0-arm64.apk",
-  "notes": "1. 纯原生 Android Kotlin 全面重写：彻底移除 15MB 跨平台引擎，安装包体积从 ~18MB 暴降至 ~3MB，内存占用直降 60%，真正实现秒开与原生 120Hz 丝滑跟手！\n2. 100% 无损继承旧版数据：直接覆盖安装即可无缝保留你在 v3.2.0 的全部已背单词、连续打卡天数、累计打卡记录与收藏夹。\n3. 全功能完整保留并进化：3D 无限 360° 水晶词球（静止自动 0% 耗电休眠）、极简双 Tab 胶囊、四选一测验/卡片双模式、赛博黑客联动后台与 jsDelivr CDN 自动更新一应俱全。"
+  "tag": "v3.3.1",
+  "version": "3.3.1",
+  "title": "词迹 v3.3.1 · 精修与原生无缝开屏",
+  "apkName": "wordtrace-v3.3.1-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.3.1/wordtrace-v3.3.1-arm64.apk",
+  "notes": "1. 修复首页与背词页进度条满格显示问题，升级为自绘圆角胶囊进度条。\n2. 修复「我的」页数据栏偏左对齐及底部「检查应用更新」被导航栏遮挡裁切的问题。\n3. 修复黑客后台日历选中日期白框底边裁切、按钮高低不齐及输入框提示截断。\n4. 精修 Android 12+ 原生开屏衔接：彻底杜绝动画抢跑，系统开屏图标原地旋转交叉淡出、3D 水晶在完全同一像素位置无缝接棒放大旋转落位。"
 }

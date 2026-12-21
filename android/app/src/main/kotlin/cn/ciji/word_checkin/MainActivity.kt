@@ -16,7 +16,6 @@ import android.view.Window
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -37,6 +36,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentTab = 0
     private var launchStarted = false
+    private var splashHandoffRegistered = false
     private var loadedBookId = ""
 
     private lateinit var studyContainer: LinearLayout
@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bookNumTv: TextView
     private lateinit var bookNameTv: TextView
     private lateinit var goalBadgeTv: TextView
-    private lateinit var bookProgressBar: ProgressBar
+    private lateinit var bookProgressBar: CapsuleProgressView
     private lateinit var bookProgressTv: TextView
     private lateinit var newBtnSubTv: TextView
     private lateinit var reviewBtnSubTv: TextView
@@ -80,8 +80,9 @@ class MainActivity : AppCompatActivity() {
         if (repo.initialized && loadedBookId != repo.currentBookId) {
             loadGlobeWords()
         }
-        if (!repo.loading && !launchStarted) {
-            startLaunchChoreography()
+        // Only trigger fallback launch animation if Android 12+ SplashScreen handoff is NOT active
+        if (!repo.loading && !launchStarted && !splashHandoffRegistered) {
+            globeView.post { startLaunchChoreography() }
         }
     }
 
@@ -94,26 +95,52 @@ class MainActivity : AppCompatActivity() {
 
         buildRootUi()
 
-        // Android 12+ zero-gap SplashScreen handoff: capture exact launcher icon screen position
-        // & size, remove static OS splash instantaneously, and hand off to spinning 3D crystal!
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (savedInstanceState != null) {
+            // Activity recreated (e.g., theme switch): show immediately without replaying splash
+            launchStarted = true
+            globeView.launchProgress = 1f
+            globeView.isLaunching = false
+            topBar.alpha = 1f; topBar.translationY = 0f
+            heroCardWrap.alpha = 1f; heroCardWrap.translationY = 0f
+            navCapsule.alpha = 1f; navCapsule.translationY = 0f
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+ seamless SplashScreen handoff:
+            // Wait for OS splash exit, capture exact launcher icon screen position & size,
+            // cross-spin-fade the static OS icon over 180ms while our 3D crystal takes over at the exact pixel!
+            splashHandoffRegistered = true
             splashScreen.setOnExitAnimationListener { splashView ->
-                try {
-                    val icon = splashView.iconView
-                    if (icon != null && icon.width > 0) {
-                        val loc = IntArray(2)
-                        icon.getLocationOnScreen(loc)
-                        val iconCx = loc[0] + icon.width * 0.5f
-                        val iconCy = loc[1] + icon.height * 0.5f
-                        // Adaptive foreground crystal occupies ~36% radius of the icon view
-                        val iconCoreRadius = icon.width * 0.34f
-                        globeView.setLaunchOrigin(iconCx, iconCy, iconCoreRadius)
-                    }
-                } catch (_: Exception) {
+                val icon = try { splashView.iconView } catch (_: Exception) { null }
+                if (icon != null && icon.width > 0) {
+                    val loc = IntArray(2)
+                    icon.getLocationOnScreen(loc)
+                    val iconCx = loc[0] + icon.width * 0.5f
+                    val iconCy = loc[1] + icon.height * 0.5f
+                    val iconCoreRadius = icon.width * 0.34f
+                    globeView.setLaunchOrigin(iconCx, iconCy, iconCoreRadius)
+                    // Start 3D crystal spinning & zooming immediately underneath
+                    startLaunchChoreography()
+                    // Smoothly spin & fade out the static OS icon over 180ms so the handoff is seamless
+                    icon.animate()
+                        .alpha(0f)
+                        .rotation(32f)
+                        .scaleX(1.12f)
+                        .scaleY(1.12f)
+                        .setDuration(180L)
+                        .withEndAction { splashView.remove() }
+                        .start()
+                    splashView.animate()
+                        .alpha(0f)
+                        .setDuration(180L)
+                        .start()
+                } else {
+                    splashView.remove()
+                    globeView.post { startLaunchChoreography() }
                 }
-                splashView.remove()
-                if (!launchStarted) startLaunchChoreography()
             }
+            // Safety fallback in case OEM ROM skips setOnExitAnimationListener
+            globeView.postDelayed({
+                if (!launchStarted) startLaunchChoreography()
+            }, 450L)
         }
 
         repo.addListener(repoListener)
@@ -184,7 +211,7 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             studyContainer.setPadding(dp(16), sys.top + dp(10), dp(16), sys.bottom + dp(94))
-            profileScroll.setPadding(0, sys.top + dp(6), 0, sys.bottom + dp(96))
+            profileScroll.setPadding(0, sys.top + dp(6), 0, sys.bottom + dp(104))
             (navCapsule.layoutParams as FrameLayout.LayoutParams).bottomMargin = sys.bottom + dp(14)
             navCapsule.requestLayout()
             insets
@@ -230,6 +257,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(if (isDarkTheme()) AppColors.PRIMARY_LIGHT else AppColors.PRIMARY)
             background = glassPillDrawable(AppColors.PRIMARY)
             setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { startActivity(Intent(this@MainActivity, CheckinCalendarActivity::class.java)) }
         }
         val searchBtn = TextView(this).apply {
             text = "🔍"
@@ -327,12 +355,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(16), 0, dp(18))
         }
-        bookProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000
-            progressDrawable = GradientDrawable().apply {
-                setColor(AppColors.PRIMARY)
-                cornerRadius = dpf(99f)
-            }
+        bookProgressBar = CapsuleProgressView(this).apply {
+            fillColor = AppColors.PRIMARY
         }
         bookProgressTv = TextView(this).apply {
             text = "0/3500 词 ›"
@@ -389,10 +413,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildProfileTab(): ScrollView {
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+        }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(24))
+            setPadding(dp(18), dp(8), dp(18), dp(36))
         }
 
         col.addView(
@@ -495,23 +522,26 @@ class MainActivity : AppCompatActivity() {
     private fun buildStatCol(label: String, initVal: String, color: Int, bind: (TextView) -> Unit): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
         }
         val valTv = TextView(this).apply {
             text = initVal
+            gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(color)
         }
         bind(valTv)
-        box.addView(valTv)
+        box.addView(valTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         box.addView(
             TextView(this).apply {
                 text = label
+                gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(textSub())
                 setPadding(0, dp(4), 0, 0)
             },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         return box
     }
@@ -675,7 +705,7 @@ class MainActivity : AppCompatActivity() {
         todayStatusTv.setTextColor(if (repo.todayCheckedIn) AppColors.KNOW else (if (isDarkTheme()) AppColors.PRIMARY_LIGHT else AppColors.PRIMARY))
         todayStatusTv.background = glassPillDrawable(if (repo.todayCheckedIn) AppColors.KNOW else AppColors.PRIMARY)
 
-        bookProgressBar.progress = (repo.bookProgress * 1000).toInt()
+        bookProgressBar.progress = repo.bookProgress
         bookProgressTv.text = "${repo.bookLearnedWords}/${repo.bookTotalWords} 词 ›"
         newBtnSubTv.text = "${repo.todayStudied}/${repo.dailyGoal} 词"
         reviewBtnSubTv.text = "${repo.dueReviewCount} 待复习"

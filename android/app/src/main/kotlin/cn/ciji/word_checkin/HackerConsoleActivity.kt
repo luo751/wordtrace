@@ -161,21 +161,21 @@ class HackerConsoleActivity : AppCompatActivity() {
         calCard.addView(selectedDateTv)
 
         val dateBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val markBtn = cyberActionBtn("✓ 设为已打卡（联动+词）", true) {
+        val markBtn = cyberActionBtn("✓ 设为已打卡", true) {
             scope.launch {
                 val msg = repo.hackSetConsistentDateCheckin(selectedDateKey, true)
                 appendLog(msg)
                 refreshUi()
             }
         }
-        val unmarkBtn = cyberActionBtn("✕ 取消该日打卡", false) {
+        val unmarkBtn = cyberActionBtn("✕ 取消打卡", false) {
             scope.launch {
                 val msg = repo.hackSetConsistentDateCheckin(selectedDateKey, false)
                 appendLog(msg)
                 refreshUi()
             }
         }
-        dateBtnRow.addView(markBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f).apply { marginEnd = dp(8) })
+        dateBtnRow.addView(markBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         dateBtnRow.addView(unmarkBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         calCard.addView(dateBtnRow)
         col.addView(
@@ -189,7 +189,7 @@ class HackerConsoleActivity : AppCompatActivity() {
         col.addView(
             buildNumberHackCard(
                 title = "⚡ 调整连续打卡天数（自动补齐日历与词数）",
-                hint = "输入目标连续天数（0-365）",
+                hint = "天数 (0-365)",
                 btnText = "同步连续天数",
             ) { v ->
                 scope.launch {
@@ -201,7 +201,7 @@ class HackerConsoleActivity : AppCompatActivity() {
         col.addView(
             buildNumberHackCard(
                 title = "🗓️ 调整累计打卡天数（自动补齐/裁剪历史）",
-                hint = "输入目标累计天数（0-1000）",
+                hint = "天数 (0-1000)",
                 btnText = "同步累计天数",
             ) { v ->
                 scope.launch {
@@ -213,7 +213,7 @@ class HackerConsoleActivity : AppCompatActivity() {
         col.addView(
             buildNumberHackCard(
                 title = "📚 调整当前词书已背单词数（同步打卡）",
-                hint = "输入目标词数（0-${repo.bookTotalWords}）",
+                hint = "词数 (0-${repo.bookTotalWords})",
                 btnText = "同步已背词数",
             ) { v ->
                 scope.launch {
@@ -393,7 +393,9 @@ class HackerConsoleActivity : AppCompatActivity() {
                     val cell = TextView(this).apply {
                         text = if (checked) "$dayNum\n✓" else "$dayNum"
                         gravity = Gravity.CENTER
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        includeFontPadding = false
+                        setLineSpacing(0f, 0.92f)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                         typeface = if (selected || checked) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                         setTextColor(
                             when {
@@ -420,10 +422,10 @@ class HackerConsoleActivity : AppCompatActivity() {
                     }
                     row.addView(
                         cell,
-                        LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
+                        LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
                     )
                 } else {
-                    row.addView(View(this), LinearLayout.LayoutParams(0, dp(40), 1f))
+                    row.addView(View(this), LinearLayout.LayoutParams(0, dp(46), 1f))
                 }
                 cellIdx++
             }

@@ -313,11 +313,11 @@ class WordGlobeView(context: Context) : View(context) {
         val cx = startX + (homeX - startX) * p
         val cy = startY + (homeY - startY) * p
 
-        val baseRadius = min(w, h) * 0.40f
+        val baseRadius = min(w, h) * 0.41f
         val targetCoreRadius = baseRadius * 0.48f
-        val startCore = launchStartCoreRadius ?: (targetCoreRadius * 0.46f)
+        val startCore = launchStartCoreRadius ?: (targetCoreRadius * 0.44f)
         val coreRadius = startCore + (targetCoreRadius - startCore) * p
-        val globeRadius = baseRadius * (coreRadius / targetCoreRadius.coerceAtLeast(1f))
+        val globeRadius = baseRadius * 1.04f * (coreRadius / targetCoreRadius.coerceAtLeast(1f))
 
         // Soft luminous halo behind 3D crystal
         glowPaint.shader = RadialGradient(
@@ -403,8 +403,8 @@ class WordGlobeView(context: Context) : View(context) {
 
             for (item in hits) {
                 val depth = ((item.depth + 1f) * 0.5f).coerceIn(0f, 1f)
-                val alpha = (0.28f + 0.72f * depth) * wordsOpacity
-                val spSize = 11.5f + 7.5f * depth
+                val alpha = (0.18f + 0.82f * depth) * wordsOpacity
+                val spSize = 11f + 7.5f * depth
                 textPaint.textSize = spSize * resources.displayMetrics.scaledDensity
                 textPaint.typeface = if (depth > 0.55f) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 textPaint.color = adjustAlpha(if (dark) 0xFFE2E8F0.toInt() else 0xFF1E3A8A.toInt(), alpha)

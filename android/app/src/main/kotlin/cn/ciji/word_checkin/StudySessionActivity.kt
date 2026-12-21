@@ -9,7 +9,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -40,7 +39,7 @@ class StudySessionActivity : AppCompatActivity() {
     private var currentOptions: List<String> = emptyList()
 
     private lateinit var progressTv: TextView
-    private lateinit var progressBar: ProgressBar
+    private lateinit var progressBar: CapsuleProgressView
     private lateinit var modeToggleBtn: TextView
     private lateinit var cardContainer: LinearLayout
     private lateinit var bottomBar: LinearLayout
@@ -78,7 +77,7 @@ class StudySessionActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(2), dp(20), dp(12))
         }
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        progressBar = CapsuleProgressView(this).apply { fillColor = AppColors.PRIMARY }
         progressTv = TextView(this).apply {
             text = "0/0"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
@@ -154,7 +153,7 @@ class StudySessionActivity : AppCompatActivity() {
         if (idx >= words.size) return
         val w = words[idx]
         progressTv.text = "${idx + 1}/${words.size}"
-        progressBar.progress = (((idx + 1).toFloat() / words.size) * 100).toInt()
+        progressBar.progress = (idx + 1).toFloat() / words.size.coerceAtLeast(1)
         cardContainer.removeAllViews()
         bottomBar.removeAllViews()
 

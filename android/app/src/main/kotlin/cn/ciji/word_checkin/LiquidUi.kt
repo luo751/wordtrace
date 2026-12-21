@@ -219,6 +219,41 @@ fun blendWithWhite(color: Int, ratio: Float): Int {
 }
 
 /**
+ * Clean custom rounded-capsule progress bar (avoids Android ProgressBar ClipDrawable quirks).
+ */
+class CapsuleProgressView(context: Context) : View(context) {
+    var progress: Float = 0f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+
+    var fillColor: Int = AppColors.PRIMARY
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = h * 0.5f
+        trackPaint.color = if (context.isDarkTheme()) 0x1FFFFFFF else 0xFFE2E8F0.toInt()
+        canvas.drawRoundRect(0f, 0f, w, h, r, r, trackPaint)
+
+        if (progress > 0f) {
+            fillPaint.color = fillColor
+            val fw = (w * progress).coerceAtLeast(h)
+            canvas.drawRoundRect(0f, 0f, fw.coerceAtMost(w), h, r, r, fillPaint)
+        }
+    }
+}
+
+/**
  * Static cached Liquid Aurora Mesh background (zero animation, 0% idle GPU).
  */
 class AuroraBackgroundView(context: Context) : FrameLayout(context) {
