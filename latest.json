@@ -1,8 +1,8 @@
 {
-  "tag": "v3.1.4",
-  "version": "3.1.4",
-  "title": "词迹 v3.1.4",
-  "apkName": "wordtrace-v3.1.4-arm64.apk",
-  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.4/wordtrace-v3.1.4-arm64.apk",
-  "notes": "1. 修复「选择词书」底部弹窗高度受限导致第四本词书（高中核心）被截断且无法滚动的问题。\n2. 完整包含 v3.1.3 的无限 360° 3D 增量旋转、一镜到底放大启动动画与极限包体瘦身。"
+  "tag": "v3.1.5",
+  "version": "3.1.5",
+  "title": "词迹 v3.1.5",
+  "apkName": "wordtrace-v3.1.5-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.5/wordtrace-v3.1.5-arm64.apk",
+  "notes": "修复冷启动时因数据库初始化竞态导致 3D 词球初始未显示环绕单词的问题，现在开屏放大衔接主页后 10 个 3D 单词立即优雅浮现。"
 }

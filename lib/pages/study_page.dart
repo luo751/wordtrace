@@ -34,6 +34,7 @@ class StudyPage extends StatefulWidget {
 class _StudyPageState extends State<StudyPage> {
   List<WordEntry> _globeWords = [];
   String _loadedBookId = '';
+  bool _loadingGlobe = false;
 
   @override
   void initState() {
@@ -42,14 +43,22 @@ class _StudyPageState extends State<StudyPage> {
   }
 
   Future<void> _loadGlobeWords() async {
-    if (!mounted) return;
+    if (!mounted || _loadingGlobe) return;
     final repo = context.read<AppRepository>();
-    final words = await repo.fetchConstellationWords(count: 10);
-    if (!mounted) return;
-    setState(() {
-      _globeWords = words;
-      _loadedBookId = repo.currentBookId;
-    });
+    if (!repo.initialized) return;
+    _loadingGlobe = true;
+    try {
+      final words = await repo.fetchConstellationWords(count: 10);
+      if (!mounted) return;
+      setState(() {
+        _globeWords = words;
+        if (words.isNotEmpty) {
+          _loadedBookId = repo.currentBookId;
+        }
+      });
+    } finally {
+      _loadingGlobe = false;
+    }
   }
 
   @override
@@ -58,8 +67,9 @@ class _StudyPageState extends State<StudyPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final subColor = isDark ? AppColors.darkSubText : AppColors.lightSubText;
 
-    if (_loadedBookId != repo.currentBookId && repo.initialized) {
-      _loadedBookId = repo.currentBookId;
+    if (repo.initialized &&
+        !_loadingGlobe &&
+        (_loadedBookId != repo.currentBookId || _globeWords.isEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadGlobeWords());
     }
 
