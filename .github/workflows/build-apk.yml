@@ -44,16 +44,12 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
-      - name: Build Release APK (Universal + ARM64)
-        run: |
-          flutter build apk --release
-          flutter build apk --release --split-per-abi
+      - name: Build Release APK (ARM64 fast build)
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: word-checkin-liquid-glass-apk
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30

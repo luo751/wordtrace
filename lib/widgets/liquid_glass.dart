@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 
 import '../app_theme.dart';
 
-/// Soft animated aurora mesh background that makes Liquid Glass surfaces shine.
-class LiquidAuroraBackground extends StatefulWidget {
+/// Cached static aurora mesh background wrapped in RepaintBoundary.
+/// Renders once onto a GPU texture so scrolling and interactions stay locked at 120Hz.
+class LiquidAuroraBackground extends StatelessWidget {
   const LiquidAuroraBackground({
     super.key,
     required this.child,
@@ -16,29 +17,6 @@ class LiquidAuroraBackground extends StatefulWidget {
 
   final Widget child;
   final bool accentHero;
-
-  @override
-  State<LiquidAuroraBackground> createState() => _LiquidAuroraBackgroundState();
-}
-
-class _LiquidAuroraBackgroundState extends State<LiquidAuroraBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 16),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,47 +28,36 @@ class _LiquidAuroraBackgroundState extends State<LiquidAuroraBackground>
     return Stack(
       children: [
         Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [bgTop, bgMid, bgBot],
+          child: RepaintBoundary(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [bgTop, bgMid, bgBot],
+                ),
+              ),
+              child: CustomPaint(
+                painter: _AuroraOrbsPainter(
+                  isDark: isDark,
+                  accentHero: accentHero,
+                ),
               ),
             ),
           ),
         ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = _controller.value * 2 * math.pi;
-                return CustomPaint(
-                  painter: _AuroraOrbsPainter(
-                    phase: t,
-                    isDark: isDark,
-                    accentHero: widget.accentHero,
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        Positioned.fill(child: widget.child),
+        Positioned.fill(child: child),
       ],
     );
   }
 }
 
 class _AuroraOrbsPainter extends CustomPainter {
-  _AuroraOrbsPainter({
-    required this.phase,
+  const _AuroraOrbsPainter({
     required this.isDark,
     required this.accentHero,
   });
 
-  final double phase;
   final bool isDark;
   final bool accentHero;
 
@@ -101,40 +68,28 @@ class _AuroraOrbsPainter extends CustomPainter {
 
     final orbs = [
       (
-        Offset(
-          w * (0.18 + 0.08 * math.sin(phase)),
-          h * (0.12 + 0.04 * math.cos(phase)),
-        ),
+        Offset(w * 0.18, h * 0.12),
         w * (accentHero ? 0.58 : 0.48),
         isDark
             ? const Color(0xFF1D4ED8).withOpacity(0.28)
             : const Color(0xFF60B5FF).withOpacity(accentHero ? 0.34 : 0.24),
       ),
       (
-        Offset(
-          w * (0.85 + 0.06 * math.cos(phase * 0.8)),
-          h * (0.28 + 0.05 * math.sin(phase * 0.9)),
-        ),
+        Offset(w * 0.86, h * 0.28),
         w * 0.46,
         isDark
             ? const Color(0xFF6366F1).withOpacity(0.20)
             : const Color(0xFF818CF8).withOpacity(0.18),
       ),
       (
-        Offset(
-          w * (0.25 + 0.07 * math.cos(phase * 0.7)),
-          h * (0.78 + 0.05 * math.sin(phase * 0.6)),
-        ),
+        Offset(w * 0.24, h * 0.78),
         w * 0.52,
         isDark
             ? const Color(0xFF0EA5E9).withOpacity(0.16)
             : const Color(0xFF38BDF8).withOpacity(0.16),
       ),
       (
-        Offset(
-          w * (0.82 + 0.05 * math.sin(phase * 1.1)),
-          h * (0.86 + 0.04 * math.cos(phase)),
-        ),
+        Offset(w * 0.82, h * 0.86),
         w * 0.40,
         isDark
             ? const Color(0xFFF59E0B).withOpacity(0.10)
@@ -153,23 +108,25 @@ class _AuroraOrbsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AuroraOrbsPainter oldDelegate) =>
-      oldDelegate.phase != phase ||
-      oldDelegate.isDark != isDark ||
-      oldDelegate.accentHero != accentHero;
+      oldDelegate.isDark != isDark || oldDelegate.accentHero != accentHero;
 }
 
-/// Core Liquid Glass container with frosted blur, specular rim & soft depth.
+/// High-performance Liquid Glass container.
+///
+/// Uses optical multi-layer glass simulation (translucent gradient + top specular sheen
+/// + luminous rim border) by default so scrolling lists and cards stay 120Hz silky smooth.
+/// Real-time BackdropFilter blur is opt-in ([enableBlur: true]) for floating overlays only.
 class LiquidGlassSurface extends StatelessWidget {
   const LiquidGlassSurface({
     super.key,
     required this.child,
     this.borderRadius = 24,
-    this.blur = 20,
+    this.blur = 14,
     this.padding,
     this.margin,
     this.tintColor,
     this.elevated = true,
-    this.enableBlur = true,
+    this.enableBlur = false,
   });
 
   final Widget child;
@@ -186,22 +143,23 @@ class LiquidGlassSurface extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
 
+    // Slightly higher opacity when real-time blur is off for crisp frosted-glass readability
     final baseFillTop = tintColor != null
-        ? tintColor!.withOpacity(isDark ? 0.24 : 0.18)
+        ? tintColor!.withOpacity(isDark ? 0.24 : (enableBlur ? 0.18 : 0.16))
         : (isDark
-            ? Colors.white.withOpacity(0.11)
-            : Colors.white.withOpacity(0.76));
+            ? Colors.white.withOpacity(enableBlur ? 0.11 : 0.10)
+            : Colors.white.withOpacity(enableBlur ? 0.74 : 0.84));
     final baseFillBottom = tintColor != null
-        ? tintColor!.withOpacity(isDark ? 0.12 : 0.08)
+        ? tintColor!.withOpacity(isDark ? 0.12 : (enableBlur ? 0.08 : 0.07))
         : (isDark
-            ? Colors.white.withOpacity(0.05)
-            : Colors.white.withOpacity(0.48));
+            ? Colors.white.withOpacity(enableBlur ? 0.05 : 0.055)
+            : Colors.white.withOpacity(enableBlur ? 0.50 : 0.64));
 
     final borderTop = isDark
-        ? Colors.white.withOpacity(0.24)
-        : Colors.white.withOpacity(0.92);
+        ? Colors.white.withOpacity(0.22)
+        : Colors.white.withOpacity(0.95);
     final borderBottom = tintColor != null
-        ? tintColor!.withOpacity(isDark ? 0.30 : 0.26)
+        ? tintColor!.withOpacity(isDark ? 0.28 : 0.24)
         : (isDark
             ? const Color(0xFF60A5FA).withOpacity(0.18)
             : const Color(0xFF93C5FD).withOpacity(0.32));
@@ -225,9 +183,9 @@ class LiquidGlassSurface extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          stops: const [0.0, 0.28, 1.0],
+          stops: const [0.0, 0.26, 1.0],
           colors: [
-            Colors.white.withOpacity(isDark ? 0.12 : 0.42),
+            Colors.white.withOpacity(isDark ? 0.12 : 0.46),
             Colors.white.withOpacity(0.0),
             borderBottom.withOpacity(0.08),
           ],
@@ -244,8 +202,6 @@ class LiquidGlassSurface extends StatelessWidget {
           child: content,
         ),
       );
-    } else {
-      content = ClipRRect(borderRadius: radius, child: content);
     }
 
     return Container(
@@ -256,18 +212,11 @@ class LiquidGlassSurface extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: isDark
-                      ? Colors.black.withOpacity(0.34)
-                      : const Color(0xFF1E40AF).withOpacity(0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
+                      ? Colors.black.withOpacity(0.30)
+                      : const Color(0xFF1E40AF).withOpacity(0.07),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
                   spreadRadius: -4,
-                ),
-                BoxShadow(
-                  color: isDark
-                      ? Colors.white.withOpacity(0.04)
-                      : Colors.white.withOpacity(0.70),
-                  blurRadius: 1,
-                  offset: const Offset(0, -0.5),
                 ),
               ]
             : null,
@@ -287,7 +236,7 @@ class LiquidGlassButton extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     this.tintColor,
     this.filled = false,
-    this.blur = 16,
+    this.blur = 14,
   });
 
   final VoidCallback? onTap;
@@ -335,8 +284,8 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
             },
       child: AnimatedScale(
         scale: _pressed ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutBack,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
         child: widget.filled
             ? Container(
                 padding: widget.padding,
@@ -356,9 +305,9 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: accent.withOpacity(0.32),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
+                      color: accent.withOpacity(0.28),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
                       spreadRadius: -3,
                     ),
                   ],
@@ -370,6 +319,7 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
                 padding: widget.padding,
                 tintColor: widget.tintColor,
                 blur: widget.blur,
+                enableBlur: false,
                 child: widget.child,
               ),
       ),
@@ -396,8 +346,8 @@ class LiquidGlassPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final pill = LiquidGlassSurface(
       borderRadius: 999,
-      blur: 14,
       elevated: false,
+      enableBlur: false,
       tintColor: tintColor,
       padding: padding,
       child: child,
@@ -488,6 +438,7 @@ class LiquidNavItem {
 }
 
 /// Floating iOS-26-inspired Liquid Glass bottom navigation capsule.
+/// Keeps a single lightweight BackdropFilter (sigma 14) wrapped in RepaintBoundary.
 class LiquidGlassNavBar extends StatelessWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -505,103 +456,106 @@ class LiquidGlassNavBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(12, bottomInset + 6)),
-      child: LiquidGlassSurface(
-        borderRadius: 30,
-        blur: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: SizedBox(
-          height: 58,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final itemWidth = constraints.maxWidth / items.length;
-              return Stack(
-                children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    left: itemWidth * currentIndex + 2,
-                    top: 2,
-                    bottom: 2,
-                    width: itemWidth - 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: isDark
-                              ? [
-                                  AppColors.primaryLight.withOpacity(0.28),
-                                  AppColors.primary.withOpacity(0.16),
-                                ]
-                              : [
-                                  AppColors.primary.withOpacity(0.18),
-                                  AppColors.primaryLight.withOpacity(0.10),
-                                ],
-                        ),
-                        border: Border.all(
-                          color: isDark
-                              ? AppColors.primaryLight.withOpacity(0.35)
-                              : Colors.white.withOpacity(0.85),
-                          width: 1,
+    return RepaintBoundary(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(12, bottomInset + 6)),
+        child: LiquidGlassSurface(
+          borderRadius: 30,
+          enableBlur: true,
+          blur: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: SizedBox(
+            height: 58,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = constraints.maxWidth / items.length;
+                return Stack(
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      left: itemWidth * currentIndex + 2,
+                      top: 2,
+                      bottom: 2,
+                      width: itemWidth - 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: isDark
+                                ? [
+                                    AppColors.primaryLight.withOpacity(0.28),
+                                    AppColors.primary.withOpacity(0.16),
+                                  ]
+                                : [
+                                    AppColors.primary.withOpacity(0.18),
+                                    AppColors.primaryLight.withOpacity(0.10),
+                                  ],
+                          ),
+                          border: Border.all(
+                            color: isDark
+                                ? AppColors.primaryLight.withOpacity(0.35)
+                                : Colors.white.withOpacity(0.85),
+                            width: 1,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Row(
-                    children: List.generate(items.length, (index) {
-                      final item = items[index];
-                      final selected = index == currentIndex;
-                      final activeColor =
-                          isDark ? AppColors.primaryLight : AppColors.primary;
-                      final inactiveColor = isDark
-                          ? AppColors.darkSubText
-                          : AppColors.lightSubText;
+                    Row(
+                      children: List.generate(items.length, (index) {
+                        final item = items[index];
+                        final selected = index == currentIndex;
+                        final activeColor =
+                            isDark ? AppColors.primaryLight : AppColors.primary;
+                        final inactiveColor = isDark
+                            ? AppColors.darkSubText
+                            : AppColors.lightSubText;
 
-                      return Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (index != currentIndex) {
-                              HapticFeedback.selectionClick();
-                              onTap(index);
-                            }
-                          },
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AnimatedScale(
-                                scale: selected ? 1.1 : 1.0,
-                                duration: const Duration(milliseconds: 200),
-                                curve: Curves.easeOutBack,
-                                child: Icon(
-                                  selected ? item.activeIcon : item.icon,
-                                  size: 22,
-                                  color: selected ? activeColor : inactiveColor,
+                        return Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (index != currentIndex) {
+                                HapticFeedback.selectionClick();
+                                onTap(index);
+                              }
+                            },
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedScale(
+                                  scale: selected ? 1.1 : 1.0,
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOutCubic,
+                                  child: Icon(
+                                    selected ? item.activeIcon : item.icon,
+                                    size: 22,
+                                    color: selected ? activeColor : inactiveColor,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                item.label,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: selected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: selected ? activeColor : inactiveColor,
+                                const SizedBox(height: 3),
+                                Text(
+                                  item.label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: selected ? activeColor : inactiveColor,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    }),
-                  ),
-                ],
-              );
-            },
+                        );
+                      }),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
