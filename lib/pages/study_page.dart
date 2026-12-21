@@ -418,32 +418,59 @@ class StudyPage extends StatelessWidget {
                     ),
                     const Spacer(),
                     GestureDetector(
-                      onTap: () {
+                      onTap: () async {
                         HapticFeedback.selectionClick();
-                        repo.setPrioritizeImportant(!repo.prioritizeImportant);
+                        final next = await repo.cycleStudyOrderMode();
+                        if (!context.mounted) return;
+                        final tip = switch (next) {
+                          StudyOrderMode.important => '已切换：核心必考词优先',
+                          StudyOrderMode.random => '已切换：全词库乱序背词',
+                          StudyOrderMode.sequential => '已切换：A-Z 顺序背词',
+                        };
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text(tip),
+                              duration: const Duration(milliseconds: 1100),
+                            ),
+                          );
                       },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          color: (repo.prioritizeImportant
-                                  ? AppColors.accentAmber
-                                  : subColor)
-                              .withOpacity(isDark ? 0.18 : 0.12),
-                        ),
-                        child: Text(
-                          repo.prioritizeImportant ? '★ 核心词优先' : '按顺序学习',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: repo.prioritizeImportant
-                                ? AppColors.accentAmber
-                                : subColor,
-                          ),
-                        ),
+                      child: Builder(
+                        builder: (_) {
+                          final (label, tint) = switch (repo.studyOrderMode) {
+                            StudyOrderMode.important => (
+                                '★ 核心优先',
+                                AppColors.accentAmber,
+                              ),
+                            StudyOrderMode.random => (
+                                '⇄ 乱序背词',
+                                isDark ? AppColors.primaryLight : AppColors.primary,
+                              ),
+                            StudyOrderMode.sequential => (
+                                'A-Z 顺序',
+                                subColor,
+                              ),
+                          };
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              color: tint.withOpacity(isDark ? 0.18 : 0.12),
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: tint,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(width: 10),

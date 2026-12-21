@@ -20,7 +20,7 @@ class AppRepository extends ChangeNotifier {
   String _currentBookId = 'cet4';
   int _dailyGoal = 20;
   ThemeMode _themeMode = ThemeMode.system;
-  bool _prioritizeImportant = true;
+  StudyOrderMode _studyOrderMode = StudyOrderMode.important;
 
   int _bookTotalWords = 0;
   int _bookLearnedWords = 0;
@@ -48,7 +48,8 @@ class AppRepository extends ChangeNotifier {
 
   int get dailyGoal => _dailyGoal;
   ThemeMode get themeMode => _themeMode;
-  bool get prioritizeImportant => _prioritizeImportant;
+  StudyOrderMode get studyOrderMode => _studyOrderMode;
+  bool get prioritizeImportant => _studyOrderMode == StudyOrderMode.important;
 
   int get bookTotalWords => _bookTotalWords;
   int get bookLearnedWords => _bookLearnedWords;
@@ -79,7 +80,9 @@ class AppRepository extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     _currentBookId = _prefs?.getString('current_book_id') ?? 'cet4';
     _dailyGoal = _prefs?.getInt('daily_goal') ?? 20;
-    _prioritizeImportant = _prefs?.getBool('prioritize_important') ?? true;
+    final orderIdx = _prefs?.getInt('study_order_mode') ?? 0;
+    _studyOrderMode =
+        StudyOrderMode.values[orderIdx.clamp(0, StudyOrderMode.values.length - 1)];
     final themeIndex = _prefs?.getInt('theme_mode') ?? 0;
     _themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
 
@@ -352,19 +355,47 @@ class AppRepository extends ChangeNotifier {
     await setThemeMode(next);
   }
 
-  Future<void> setPrioritizeImportant(bool value) async {
-    _prioritizeImportant = value;
-    await _prefs?.setBool('prioritize_important', value);
+  Future<void> setStudyOrderMode(StudyOrderMode mode) async {
+    _studyOrderMode = mode;
+    await _prefs?.setInt('study_order_mode', mode.index);
     notifyListeners();
   }
 
-  /// Fetch unlearned words for a new study session.
-  /// When [prioritizeImportant] is enabled, core exam words are surfaced first.
+  Future<StudyOrderMode> cycleStudyOrderMode() async {
+    final next = switch (_studyOrderMode) {
+      StudyOrderMode.important => StudyOrderMode.random,
+      StudyOrderMode.random => StudyOrderMode.sequential,
+      StudyOrderMode.sequential => StudyOrderMode.important,
+    };
+    await setStudyOrderMode(next);
+    return next;
+  }
+
+  /// Fetch unlearned words for a new study session according to [studyOrderMode]:
+  /// - important: core exam words surfaced first
+  /// - random: true random shuffle across all unlearned words in the book
+  /// - sequential: alphabetical A-Z order
   Future<List<WordEntry>> fetchNewWordsForSession({int? limit}) async {
     final db = _db!;
     final targetCount =
         limit ?? (remainingNewGoal > 0 ? remainingNewGoal : _dailyGoal);
-    final poolLimit = _prioritizeImportant ? targetCount * 5 : targetCount;
+
+    if (_studyOrderMode == StudyOrderMode.random) {
+      final rows = await db.rawQuery(
+        '''
+        SELECT w.* FROM words w
+        LEFT JOIN word_progress wp ON wp.word_id = w.id
+        WHERE w.book_id = ? AND wp.word_id IS NULL
+        ORDER BY RANDOM()
+        LIMIT ?
+        ''',
+        [_currentBookId, targetCount],
+      );
+      return rows.map(WordEntry.fromMap).toList();
+    }
+
+    final poolLimit =
+        _studyOrderMode == StudyOrderMode.important ? targetCount * 5 : targetCount;
     final rows = await db.rawQuery(
       '''
       SELECT w.* FROM words w
@@ -376,7 +407,7 @@ class AppRepository extends ChangeNotifier {
       [_currentBookId, poolLimit],
     );
     final words = rows.map(WordEntry.fromMap).toList();
-    if (_prioritizeImportant && words.length > targetCount) {
+    if (_studyOrderMode == StudyOrderMode.important && words.length > targetCount) {
       words.sort((a, b) {
         final cmp = b.importanceLevel.compareTo(a.importanceLevel);
         return cmp != 0 ? cmp : a.id.compareTo(b.id);

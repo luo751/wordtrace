@@ -4,6 +4,12 @@ enum RecallRating {
   forget,
 }
 
+enum StudyOrderMode {
+  important,
+  random,
+  sequential,
+}
+
 class WordBookMeta {
   const WordBookMeta({
     required this.id,
