@@ -252,6 +252,8 @@ class AppRepository extends ChangeNotifier {
     }
 
     await _prefs?.setInt('dict_version', _currentDictVersion);
+    // Compact SQLite file size after bulk dictionary seed/migration
+    await db.execute('VACUUM');
   }
 
   Future<void> refreshDashboard() async {

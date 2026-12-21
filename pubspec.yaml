@@ -1,7 +1,7 @@
 name: word_checkin
 description: "词迹 — Liquid Glass 3D 高刷背单词与学习打卡应用"
 publish_to: 'none'
-version: 3.1.5+18
+version: 3.1.6+19
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -9,7 +9,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
   provider: ^6.1.2
   sqflite: ^2.3.3+1
   path: ^1.9.0

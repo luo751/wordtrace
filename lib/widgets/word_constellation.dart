@@ -194,17 +194,29 @@ class _WordConstellationState extends State<WordConstellation>
     final accent = isDark ? const Color(0xFF38BDF8) : const Color(0xFF2563EB);
 
     final p = widget.launchProgress.clamp(0.0, 1.0);
-    // Smooth zoom from icon size (0.36) to exact 1.0 home size
-    final modelScale = 0.36 + 0.64 * p;
-    // Surrounding words fade in cleanly only after the 3D crystal reaches full size
-    final wordsOpacity = ((p - 0.55) / 0.45).clamp(0.0, 1.0);
+    // Smooth zoom from Android splash icon scale (0.42) to exact 1.0 home scale
+    final modelScale = 0.42 + 0.58 * p;
+    // Surrounding words gracefully expand & fade in as the 3D crystal settles
+    final wordsOpacity = ((p - 0.58) / 0.42).clamp(0.0, 1.0);
+    final wordRadialSpread = 0.58 + 0.42 * Curves.easeOutCubic.transform(wordsOpacity);
+
+    final media = MediaQuery.of(context);
+    final screenCenter = Offset(media.size.width * 0.5, media.size.height * 0.5);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
-        final center = Offset(w * 0.5, h * 0.48);
-        final globeRadius = math.min(w, h) * 0.40 * modelScale;
+        final homeCenter = Offset(w * 0.5, h * 0.48);
+
+        // Approximate widget top-left in screen coordinates (left=16, top=safeTop+58)
+        // so at p=0.0 the 3D crystal sits at exact screen center (0 jump from OS splash!)
+        final estTopLeft = Offset(16.0, media.padding.top + 58.0);
+        final screenCenterInLocal = screenCenter - estTopLeft;
+        final center = Offset.lerp(screenCenterInLocal, homeCenter, p)!;
+
+        final baseRadius = math.min(w, h) * 0.40;
+        final globeRadius = baseRadius * modelScale;
         final coreRadius = globeRadius * 0.48;
 
         final wordNodes = _spherePoints(widget.words.length);
@@ -218,8 +230,8 @@ class _WordConstellationState extends State<WordConstellation>
           for (int i = 0; i < widget.words.length; i++) {
             final r = _rot.transform(wordNodes[i]);
             final perspective = 2.6 / (2.6 - r.z);
-            final px = center.dx + r.x * globeRadius * perspective;
-            final py = center.dy + r.y * globeRadius * perspective;
+            final px = center.dx + r.x * globeRadius * wordRadialSpread * perspective;
+            final py = center.dy + r.y * globeRadius * wordRadialSpread * perspective;
             projectedWords.add((
               entry: widget.words[i],
               pos: Offset(px, py),

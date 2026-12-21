@@ -92,7 +92,8 @@ class _StudyPageState extends State<StudyPage> {
       StudyOrderMode.sequential => '顺序',
     };
 
-    final uiOpacity = ((widget.launchProgress - 0.5) / 0.5).clamp(0.0, 1.0);
+    final uiOpacity = ((widget.launchProgress - 0.52) / 0.48).clamp(0.0, 1.0);
+    final uiEase = Curves.easeOutCubic.transform(uiOpacity);
 
     return SafeArea(
       bottom: false,
@@ -100,12 +101,14 @@ class _StudyPageState extends State<StudyPage> {
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 94),
         child: Column(
           children: [
-            // 1. Clean floating top status bar
+            // 1. Clean floating top status bar (glides gently down from -16px)
             IgnorePointer(
               ignoring: uiOpacity < 0.9,
-              child: Opacity(
-                opacity: uiOpacity,
-                child: Row(
+              child: Transform.translate(
+                offset: Offset(0, -16 * (1 - uiEase)),
+                child: Opacity(
+                  opacity: uiOpacity,
+                  child: Row(
                   children: [
                     _StatusBadgePill(
                       icon: Icons.bolt_rounded,
@@ -153,12 +156,14 @@ class _StudyPageState extends State<StudyPage> {
                   ],
                 ),
               ),
+              ),
             ),
             const SizedBox(height: 8),
 
-            // 2. Upper Stage: Seamless 3D Word Globe (zooms from icon size to exact 1.0)
+            // 2. Upper Stage: Seamless 3D Word Globe (flies from screen center to home slot)
             Expanded(
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
                     right: 52,
@@ -175,9 +180,11 @@ class _StudyPageState extends State<StudyPage> {
                     top: 12,
                     child: IgnorePointer(
                       ignoring: uiOpacity < 0.9,
-                      child: Opacity(
-                        opacity: uiOpacity,
-                        child: _FloatingUtilityRail(
+                      child: Transform.translate(
+                        offset: Offset(20 * (1 - uiEase), 0),
+                        child: Opacity(
+                          opacity: uiOpacity,
+                          child: _FloatingUtilityRail(
                           items: [
                             _RailAction(
                               icon: Icons.search_rounded,
@@ -227,19 +234,22 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                     ),
                   ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
 
-            // 3. Lower Bookmark-Tab Hero Study Card (fades in once 3D crystal reaches 1.0)
+            // 3. Lower Bookmark-Tab Hero Study Card (glides up from +28px)
             IgnorePointer(
               ignoring: uiOpacity < 0.9,
-              child: Opacity(
-                opacity: uiOpacity,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              child: Transform.translate(
+                offset: Offset(0, 28 * (1 - uiEase)),
+                child: Opacity(
+                  opacity: uiOpacity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 Padding(
                   padding: const EdgeInsets.only(left: 14),
                   child: Row(
@@ -512,6 +522,7 @@ class _StudyPageState extends State<StudyPage> {
                   ),
                 ),
               ],
+            ),
             ),
             ),
             ),

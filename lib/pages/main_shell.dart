@@ -53,7 +53,7 @@ class _MainShellState extends State<MainShell>
     super.initState();
     _launchCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 1080),
     );
     Future<void>.delayed(const Duration(seconds: 2), _cleanupOldApkCaches);
     Future<void>.delayed(const Duration(seconds: 3), _silentCheckUpdate);
@@ -111,9 +111,9 @@ class _MainShellState extends State<MainShell>
     return AnimatedBuilder(
       animation: _launchCtrl,
       builder: (context, _) {
-        final curved = Curves.easeOutCubic.transform(_launchCtrl.value);
+        final curved = Curves.easeOutExpo.transform(_launchCtrl.value);
         final isLaunching = repo.loading || _launchCtrl.value < 1.0;
-        final navOpacity = ((curved - 0.55) / 0.45).clamp(0.0, 1.0);
+        final navOpacity = ((curved - 0.56) / 0.44).clamp(0.0, 1.0);
 
         return Scaffold(
           extendBody: true,
