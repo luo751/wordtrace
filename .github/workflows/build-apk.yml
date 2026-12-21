@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -32,6 +32,7 @@ jobs:
           cp android/app/src/main/AndroidManifest.xml /tmp/custom_android/AndroidManifest.xml
           rm -rf android
           flutter create --platforms=android --org cn.ciji --project-name word_checkin .
+          rm -f test/widget_test.dart
           rm -rf android/app/src/main/kotlin android/app/src/main/res
           cp -r /tmp/custom_android/kotlin android/app/src/main/kotlin
           cp -r /tmp/custom_android/res android/app/src/main/res
