@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,7 +7,6 @@ import '../data/app_repository.dart';
 import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/update_dialog.dart';
-import '../widgets/word_constellation.dart';
 import 'checkin_page.dart';
 import 'favorites_page.dart';
 import 'review_page.dart';
@@ -18,9 +19,11 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell>
+    with SingleTickerProviderStateMixin {
   int _index = 0;
-  bool _minSplashDone = false;
+  late final AnimationController _launchCtrl;
+  bool _launchStarted = false;
 
   static const _navItems = [
     LiquidNavItem(
@@ -48,11 +51,36 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
-    // Brief smooth 3D crystal spin on launch, then seamless handoff to home globe
-    Future<void>.delayed(const Duration(milliseconds: 850), () {
-      if (mounted) setState(() => _minSplashDone = true);
-    });
+    _launchCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
+    Future<void>.delayed(const Duration(seconds: 2), _cleanupOldApkCaches);
     Future<void>.delayed(const Duration(seconds: 3), _silentCheckUpdate);
+  }
+
+  @override
+  void dispose() {
+    _launchCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Automatically purge previously downloaded update APK files in cacheDir
+  /// so app storage never bloats over time.
+  Future<void> _cleanupOldApkCaches() async {
+    try {
+      final cacheDir = await UpdateService.getCacheDir();
+      if (cacheDir == null) return;
+      final dir = Directory(cacheDir);
+      if (!await dir.exists()) return;
+      await for (final entity in dir.list()) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.apk')) {
+          await entity.delete();
+        }
+      }
+    } catch (_) {
+      // Ignore cleanup failures
+    }
   }
 
   Future<void> _silentCheckUpdate() async {
@@ -71,34 +99,35 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final repo = context.watch<AppRepository>();
-    final showSplash = repo.loading || !_minSplashDone;
 
-    return Scaffold(
-      extendBody: true,
-      body: LiquidAuroraBackground(
-        accentHero: _index == 0,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 520),
-          switchInCurve: Curves.easeOutQuart,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
-              child: child,
-            ),
-          ),
-          child: showSplash
-              ? SpinningCrystalSplash(
-                  key: const ValueKey('crystal_splash'),
-                  statusText: repo.loading ? repo.initHint : 'WordTrace',
-                )
-              : IndexedStack(
-                  key: const ValueKey('main_tabs'),
+    // Once DB finishes loading, zoom the 3D crystal smoothly from icon size to 1.0
+    if (!repo.loading && !_launchStarted) {
+      _launchStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _launchCtrl.forward();
+      });
+    }
+
+    return AnimatedBuilder(
+      animation: _launchCtrl,
+      builder: (context, _) {
+        final curved = Curves.easeOutCubic.transform(_launchCtrl.value);
+        final isLaunching = repo.loading || _launchCtrl.value < 1.0;
+        final navOpacity = ((curved - 0.55) / 0.45).clamp(0.0, 1.0);
+
+        return Scaffold(
+          extendBody: true,
+          body: LiquidAuroraBackground(
+            accentHero: _index == 0,
+            child: Stack(
+              children: [
+                IndexedStack(
                   index: _index,
                   children: [
                     StudyPage(
                       onJumpToReview: () => setState(() => _index = 1),
+                      launchProgress: curved,
+                      isLaunching: isLaunching,
                     ),
                     ReviewPage(
                       onJumpToStudy: () => setState(() => _index = 0),
@@ -107,15 +136,39 @@ class _MainShellState extends State<MainShell> {
                     const FavoritesPage(),
                   ],
                 ),
-        ),
-      ),
-      bottomNavigationBar: showSplash
-          ? null
-          : LiquidGlassNavBar(
-              items: _navItems,
-              currentIndex: _index,
-              onTap: (i) => setState(() => _index = i),
+                if (repo.loading)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 110,
+                    child: Center(
+                      child: Text(
+                        repo.initHint,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white70
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+          bottomNavigationBar: navOpacity <= 0.01
+              ? null
+              : Opacity(
+                  opacity: navOpacity,
+                  child: LiquidGlassNavBar(
+                    items: _navItems,
+                    currentIndex: _index,
+                    onTap: (i) => setState(() => _index = i),
+                  ),
+                ),
+        );
+      },
     );
   }
 }

@@ -1,8 +1,8 @@
 {
-  "tag": "v3.1.2",
-  "version": "3.1.2",
-  "title": "词迹 v3.1.2",
-  "apkName": "wordtrace-v3.1.2-arm64.apk",
-  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.2/wordtrace-v3.1.2-arm64.apk",
-  "notes": "1. 应用内更新升级为 jsDelivr 国内直连 CDN 毫秒级检查版本（彻底告别 GitHub API 限流与超时）。\n2. 扩充至 6 路并发测速下载池，自动选出延迟最低的通道下载 APK。\n3. 包含 3D 交互单词星球、3D 水晶图标与一镜到底旋转开屏动画。"
+  "tag": "v3.1.3",
+  "version": "3.1.3",
+  "title": "词迹 v3.1.3",
+  "apkName": "wordtrace-v3.1.3-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.3/wordtrace-v3.1.3-arm64.apk",
+  "notes": "1. 真正零违和「一镜到底」启动动效：同一颗 3D 水晶模型从图标大小平滑放大旋转至与主页完全等大等位，无缝渐显主页 UI 并继续旋转几秒后自动省电休眠。\n2. 3D 词球升级为 3×3 增量旋转矩阵：彻底解除角度限制，支持向任意方向无限 360° 自由一直搓转。\n3. 极限空间瘦身：移除 3.43 MB 冗余字体、四套词库 GZIP 压缩、开启 Android R8 压缩与开机自动清理更新残留 APK 缓存，包体直降约 6~8 MB。"
 }

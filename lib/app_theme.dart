@@ -24,7 +24,7 @@ class AppColors {
 }
 
 class AppTheme {
-  static const String fontSans = 'NotoSansSC';
+  static const String? fontSans = null; // Use native OS font (MiSans / HarmonyOS Sans / Roboto) to save 3.4MB
   static const String fontPhonetic = 'DejaVuSans';
 
   static ThemeData light() {

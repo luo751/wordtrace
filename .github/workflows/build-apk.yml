@@ -107,7 +107,7 @@ jobs:
           txt = txt.replace("    buildTypes {", signing_block, 1)
           txt = txt.replace(
               'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = signingConfigs.getByName("release")',
+              'signingConfig = signingConfigs.getByName("release")\n            isMinifyEnabled = true\n            isShrinkResources = true',
           )
           open(p, "w", encoding="utf-8").write(txt)
           print("Injected fixed release signingConfig into build.gradle.kts")

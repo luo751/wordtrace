@@ -16,9 +16,16 @@ import 'word_search_page.dart';
 export 'study_session_page.dart';
 
 class StudyPage extends StatefulWidget {
-  const StudyPage({super.key, this.onJumpToReview});
+  const StudyPage({
+    super.key,
+    this.onJumpToReview,
+    this.launchProgress = 1.0,
+    this.isLaunching = false,
+  });
 
   final VoidCallback? onJumpToReview;
+  final double launchProgress;
+  final bool isLaunching;
 
   @override
   State<StudyPage> createState() => _StudyPageState();
@@ -75,6 +82,8 @@ class _StudyPageState extends State<StudyPage> {
       StudyOrderMode.sequential => '顺序',
     };
 
+    final uiOpacity = ((widget.launchProgress - 0.5) / 0.5).clamp(0.0, 1.0);
+
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -82,112 +91,130 @@ class _StudyPageState extends State<StudyPage> {
         child: Column(
           children: [
             // 1. Clean floating top status bar
-            Row(
-              children: [
-                _StatusBadgePill(
-                  icon: Icons.bolt_rounded,
-                  iconColor: repo.todayCheckedIn
-                      ? AppColors.know
-                      : AppColors.accentAmber,
-                  text: '${repo.streakDays} 天',
-                  showAlertDot: !repo.todayCheckedIn,
-                ),
-                const SizedBox(width: 10),
-                _StatusBadgePill(
-                  icon: Icons.auto_stories_rounded,
-                  iconColor: isDark ? AppColors.primaryLight : AppColors.primary,
-                  text: '${repo.bookLearnedWords} 词',
-                ),
-                const Spacer(),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: (repo.todayCheckedIn
-                            ? AppColors.know
-                            : AppColors.primary)
-                        .withOpacity(isDark ? 0.22 : 0.12),
-                  ),
-                  child: Text(
-                    repo.todayCheckedIn
-                        ? '✓ 今日已打卡'
-                        : '今日 ${repo.todayStudied}/${repo.dailyGoal}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: repo.todayCheckedIn
+            IgnorePointer(
+              ignoring: uiOpacity < 0.9,
+              child: Opacity(
+                opacity: uiOpacity,
+                child: Row(
+                  children: [
+                    _StatusBadgePill(
+                      icon: Icons.bolt_rounded,
+                      iconColor: repo.todayCheckedIn
                           ? AppColors.know
-                          : (isDark ? AppColors.primaryLight : AppColors.primary),
+                          : AppColors.accentAmber,
+                      text: '${repo.streakDays} 天',
+                      showAlertDot: !repo.todayCheckedIn,
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    _StatusBadgePill(
+                      icon: Icons.auto_stories_rounded,
+                      iconColor:
+                          isDark ? AppColors.primaryLight : AppColors.primary,
+                      text: '${repo.bookLearnedWords} 词',
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: (repo.todayCheckedIn
+                                ? AppColors.know
+                                : AppColors.primary)
+                            .withOpacity(isDark ? 0.22 : 0.12),
+                      ),
+                      child: Text(
+                        repo.todayCheckedIn
+                            ? '✓ 今日已打卡'
+                            : '今日 ${repo.todayStudied}/${repo.dailyGoal}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: repo.todayCheckedIn
+                              ? AppColors.know
+                              : (isDark
+                                  ? AppColors.primaryLight
+                                  : AppColors.primary),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
             const SizedBox(height: 8),
 
-            // 2. Upper Stage: Interactive 3D Word Globe + Right Vertical Glass Dock
+            // 2. Upper Stage: Seamless 3D Word Globe (zooms from icon size to exact 1.0)
             Expanded(
               child: Stack(
                 children: [
                   Positioned.fill(
                     right: 52,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 280),
-                      child: WordConstellation(
-                        key: ValueKey(_globeWords.map((w) => w.id).join(',')),
-                        words: _globeWords,
-                        onTapWord: (w) => showWordPreviewSheet(context, w),
-                        onRefresh: _loadGlobeWords,
-                      ),
+                    child: WordConstellation(
+                      words: _globeWords,
+                      onTapWord: (w) => showWordPreviewSheet(context, w),
+                      onRefresh: _loadGlobeWords,
+                      launchProgress: widget.launchProgress,
+                      isLaunching: widget.isLaunching,
                     ),
                   ),
                   Positioned(
                     right: 0,
                     top: 12,
-                    child: _FloatingUtilityRail(
-                      items: [
-                        _RailAction(
-                          icon: Icons.search_rounded,
-                          label: '查词',
-                          onTap: () => Navigator.of(context).push(
-                            LiquidPageRoute(
-                              builder: (_) => const WordSearchPage(),
-                            ),
-                          ),
-                        ),
-                        _RailAction(
-                          icon: orderIcon,
-                          label: orderShort,
-                          onTap: () async {
-                            final next = await repo.cycleStudyOrderMode();
-                            if (!context.mounted) return;
-                            final tip = switch (next) {
-                              StudyOrderMode.important => '背词顺序：核心必考词优先',
-                              StudyOrderMode.random => '背词顺序：全词库乱序',
-                              StudyOrderMode.sequential => '背词顺序：A-Z 字母顺序',
-                            };
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: Text(tip),
-                                  duration: const Duration(milliseconds: 1100),
+                    child: IgnorePointer(
+                      ignoring: uiOpacity < 0.9,
+                      child: Opacity(
+                        opacity: uiOpacity,
+                        child: _FloatingUtilityRail(
+                          items: [
+                            _RailAction(
+                              icon: Icons.search_rounded,
+                              label: '查词',
+                              onTap: () => Navigator.of(context).push(
+                                LiquidPageRoute(
+                                  builder: (_) => const WordSearchPage(),
                                 ),
-                              );
-                          },
+                              ),
+                            ),
+                            _RailAction(
+                              icon: orderIcon,
+                              label: orderShort,
+                              onTap: () async {
+                                final next = await repo.cycleStudyOrderMode();
+                                if (!context.mounted) return;
+                                final tip = switch (next) {
+                                  StudyOrderMode.important =>
+                                    '背词顺序：核心必考词优先',
+                                  StudyOrderMode.random => '背词顺序：全词库乱序',
+                                  StudyOrderMode.sequential =>
+                                    '背词顺序：A-Z 字母顺序',
+                                };
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      content: Text(tip),
+                                      duration:
+                                          const Duration(milliseconds: 1100),
+                                    ),
+                                  );
+                              },
+                            ),
+                            _RailAction(
+                              icon: themeIcon,
+                              label: '主题',
+                              onTap: () => repo.cycleThemeMode(),
+                            ),
+                            _RailAction(
+                              icon: Icons.system_update_rounded,
+                              label: '更新',
+                              onTap: () => _manualCheckUpdate(context),
+                            ),
+                          ],
                         ),
-                        _RailAction(
-                          icon: themeIcon,
-                          label: '主题',
-                          onTap: () => repo.cycleThemeMode(),
-                        ),
-                        _RailAction(
-                          icon: Icons.system_update_rounded,
-                          label: '更新',
-                          onTap: () => _manualCheckUpdate(context),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -195,10 +222,14 @@ class _StudyPageState extends State<StudyPage> {
             ),
             const SizedBox(height: 12),
 
-            // 3. Lower Bookmark-Tab Hero Study Card (Dual Klein-blue CTA buttons)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            // 3. Lower Bookmark-Tab Hero Study Card (fades in once 3D crystal reaches 1.0)
+            IgnorePointer(
+              ignoring: uiOpacity < 0.9,
+              child: Opacity(
+                opacity: uiOpacity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                 Padding(
                   padding: const EdgeInsets.only(left: 14),
                   child: Row(
@@ -471,6 +502,8 @@ class _StudyPageState extends State<StudyPage> {
                   ),
                 ),
               ],
+            ),
+            ),
             ),
           ],
         ),

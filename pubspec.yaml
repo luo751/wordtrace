@@ -1,7 +1,7 @@
 name: word_checkin
-description: "词迹 — Liquid Glass 高刷背单词与学习打卡应用"
+description: "词迹 — Liquid Glass 3D 高刷背单词与学习打卡应用"
 publish_to: 'none'
-version: 3.1.2+15
+version: 3.1.3+16
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -24,18 +24,12 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/words/high_school.json
-    - assets/words/cet4.json
-    - assets/words/cet6.json
-    - assets/words/kaoyan.json
-    - assets/icon/
+    - assets/words/high_school.json.gz
+    - assets/words/cet4.json.gz
+    - assets/words/cet6.json.gz
+    - assets/words/kaoyan.json.gz
 
   fonts:
-    - family: NotoSansSC
-      fonts:
-        - asset: assets/fonts/NotoSansSC-Regular.ttf
-        - asset: assets/fonts/NotoSansSC-Bold.ttf
-          weight: 700
     - family: DejaVuSans
       fonts:
         - asset: assets/fonts/DejaVuSans-IPA.ttf

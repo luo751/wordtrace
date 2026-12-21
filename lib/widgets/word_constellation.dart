@@ -7,20 +7,34 @@ import '../app_theme.dart';
 import '../models.dart';
 import '../services/speech_service.dart';
 
-/// True 3D interactive rotating Word Globe with a translucent crystal polyhedron
-/// core and Fibonacci-sphere word nodes.
-/// Supports gentle auto-rotation + 360° finger drag with inertia + tap-to-preview.
+/// True 3D unlimited-360° rotating Word Globe with a crystal icosahedron core.
+///
+/// - Uses incremental 3x3 rotation matrix multiplication so users can spin
+///   infinitely in ANY direction (up, down, left, right, diagonal) with zero
+///   gimbal lock or angle clamping.
+/// - Supports seamless launch zoom-in via [launchProgress] (0.0 -> 1.0):
+///   starts at icon scale spinning continuously, smoothly zooms to 1.0 matching
+///   the exact home position/size, then reveals surrounding words and coasts to
+///   a 0% CPU/GPU idle sleep after a few seconds until touched again.
 class WordConstellation extends StatefulWidget {
   const WordConstellation({
     super.key,
     required this.words,
     required this.onTapWord,
     required this.onRefresh,
+    this.launchProgress = 1.0,
+    this.isLaunching = false,
   });
 
   final List<WordEntry> words;
   final ValueChanged<WordEntry> onTapWord;
   final VoidCallback onRefresh;
+
+  /// 0.0 (icon scale during launch) -> 1.0 (full home scale).
+  final double launchProgress;
+
+  /// While true, the 3D crystal spins continuously without coasting to a stop.
+  final bool isLaunching;
 
   @override
   State<WordConstellation> createState() => _WordConstellationState();
@@ -30,15 +44,15 @@ class _WordConstellationState extends State<WordConstellation>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _ticker;
 
-  double _rotX = 0.22;
-  double _rotY = 0.0;
-  double _velX = 0.0;
-  double _velY = 0.008;
+  // Incremental 3x3 orthogonal rotation matrix (unlimited 360° in all axes)
+  _Mat3 _rot = _Mat3.fromEuler(0.32, 0.48);
+  double _velX = 0.0025;
+  double _velY = 0.016;
   bool _dragging = false;
-  int _idleFrames = 0;
-  static const int _maxCoastFrames = 180; // ~2.5-3s gentle coast then 0% GPU sleep
+  int _coastFrames = 0;
+  int _orthoCounter = 0;
+  static const int _maxCoastFrames = 210; // ~3s gentle spin then 0% GPU sleep
 
-  // Regular icosahedron vertices (normalized) for the inner 3D crystal model
   static final List<_Vec3> _icoVerts = _buildIcoVerts();
   static final List<(int, int)> _icoEdges = _buildIcoEdges(_icoVerts);
 
@@ -65,8 +79,7 @@ class _WordConstellationState extends State<WordConstellation>
     final edges = <(int, int)>[];
     for (int i = 0; i < verts.length; i++) {
       for (int j = i + 1; j < verts.length; j++) {
-        final d = (verts[i] - verts[j]).length;
-        if (d < 1.15) {
+        if ((verts[i] - verts[j]).length < 1.15) {
           edges.add((i, j));
         }
       }
@@ -74,17 +87,16 @@ class _WordConstellationState extends State<WordConstellation>
     return edges;
   }
 
-  /// Evenly distribute N words on a 3D unit sphere using Fibonacci lattice.
   List<_Vec3> _spherePoints(int n) {
     if (n <= 0) return const [];
     final goldenAngle = math.pi * (3 - math.sqrt(5));
     return List<_Vec3>.generate(n, (i) {
-      final y = 1 - (i / math.max(1, n - 1)) * 2; // 1 to -1
+      final y = 1 - (i / math.max(1, n - 1)) * 2;
       final radius = math.sqrt(math.max(0.0, 1 - y * y));
       final theta = goldenAngle * i;
       return _Vec3(
         math.cos(theta) * radius,
-        y * 0.82,
+        y * 0.84,
         math.sin(theta) * radius,
       );
     });
@@ -98,7 +110,17 @@ class _WordConstellationState extends State<WordConstellation>
       vsync: this,
       duration: const Duration(seconds: 1),
     )..addListener(_onTick);
-    _wakeUp(initialSpin: 0.011);
+    _wakeUp(vy: 0.018, vx: 0.003);
+  }
+
+  @override
+  void didUpdateWidget(covariant WordConstellation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // When launch finishes, reset coast timer so it smoothly spins a few more seconds then sleeps
+    if (oldWidget.isLaunching && !widget.isLaunching) {
+      _coastFrames = 0;
+      _wakeUp(vy: 0.012, vx: 0.0015);
+    }
   }
 
   @override
@@ -108,33 +130,53 @@ class _WordConstellationState extends State<WordConstellation>
     }
   }
 
-  void _wakeUp({double? initialSpin}) {
-    _idleFrames = 0;
-    if (initialSpin != null) _velY = initialSpin;
+  void _wakeUp({double? vy, double? vx}) {
+    _coastFrames = 0;
+    if (vy != null) _velY = vy;
+    if (vx != null) _velX = vx;
     if (!_ticker.isAnimating) {
       _ticker.repeat();
     }
   }
 
+  void _applyIncrementalRotation(double dRotX, double dRotY) {
+    // Left-multiply incremental world-space rotation -> unlimited 360° in every direction!
+    final delta = _Mat3.fromEuler(dRotX, dRotY);
+    _rot = delta.multiply(_rot);
+    _orthoCounter++;
+    if (_orthoCounter >= 60) {
+      _orthoCounter = 0;
+      _rot = _rot.orthonormalized();
+    }
+  }
+
   void _onTick() {
     if (_dragging) return;
-    _idleFrames++;
-    final nextVelY = _velY * 0.965;
-    final nextVelX = _velX * 0.93;
 
-    if ((nextVelY.abs() < 0.00035 && nextVelX.abs() < 0.00035) ||
-        _idleFrames >= _maxCoastFrames) {
+    if (widget.isLaunching) {
+      // Continuous smooth spin during app startup zoom-in
+      setState(() {
+        _applyIncrementalRotation(0.004, 0.022);
+      });
+      return;
+    }
+
+    _coastFrames++;
+    final nextY = _velY * 0.972;
+    final nextX = _velX * 0.972;
+
+    if ((nextY.abs() < 0.0003 && nextX.abs() < 0.0003) ||
+        _coastFrames >= _maxCoastFrames) {
       _velY = 0;
       _velX = 0;
-      _ticker.stop(); // Enter 0% GPU/CPU idle sleep
+      _ticker.stop(); // 0% CPU/GPU idle sleep
       return;
     }
 
     setState(() {
-      _rotY += nextVelY;
-      _rotX = (_rotX + nextVelX).clamp(-1.1, 1.1);
-      _velY = nextVelY;
-      _velX = nextVelX;
+      _applyIncrementalRotation(nextX, nextY);
+      _velY = nextY;
+      _velX = nextX;
     });
   }
 
@@ -145,61 +187,50 @@ class _WordConstellationState extends State<WordConstellation>
     super.dispose();
   }
 
-  _Vec3 _rotate(_Vec3 p) {
-    // Rotate around Y then X
-    final cosY = math.cos(_rotY);
-    final sinY = math.sin(_rotY);
-    final x1 = p.x * cosY + p.z * sinY;
-    final z1 = -p.x * sinY + p.z * cosY;
-
-    final cosX = math.cos(_rotX);
-    final sinX = math.sin(_rotX);
-    final y2 = p.y * cosX - z1 * sinX;
-    final z2 = p.y * sinX + z1 * cosX;
-    return _Vec3(x1, y2, z2);
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = isDark ? const Color(0xFF7CC4FF) : const Color(0xFF1D4ED8);
     final accent = isDark ? const Color(0xFF38BDF8) : const Color(0xFF2563EB);
 
+    final p = widget.launchProgress.clamp(0.0, 1.0);
+    // Smooth zoom from icon size (0.36) to exact 1.0 home size
+    final modelScale = 0.36 + 0.64 * p;
+    // Surrounding words fade in cleanly only after the 3D crystal reaches full size
+    final wordsOpacity = ((p - 0.55) / 0.45).clamp(0.0, 1.0);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
         final center = Offset(w * 0.5, h * 0.48);
-        final globeRadius = math.min(w, h) * 0.40;
-        final coreRadius = globeRadius * 0.46;
+        final globeRadius = math.min(w, h) * 0.40 * modelScale;
+        final coreRadius = globeRadius * 0.48;
 
         final wordNodes = _spherePoints(widget.words.length);
         final projectedWords = <({
-          int idx,
           WordEntry entry,
           Offset pos,
-          double depth, // -1 (back) .. +1 (front)
+          double depth,
         })>[];
 
-        for (int i = 0; i < widget.words.length; i++) {
-          final r = _rotate(wordNodes[i]);
-          final perspective = 2.6 / (2.6 - r.z);
-          final px = center.dx + r.x * globeRadius * perspective;
-          final py = center.dy + r.y * globeRadius * perspective;
-          projectedWords.add((
-            idx: i,
-            entry: widget.words[i],
-            pos: Offset(px, py),
-            depth: r.z,
-          ));
+        if (wordsOpacity > 0.01) {
+          for (int i = 0; i < widget.words.length; i++) {
+            final r = _rot.transform(wordNodes[i]);
+            final perspective = 2.6 / (2.6 - r.z);
+            final px = center.dx + r.x * globeRadius * perspective;
+            final py = center.dy + r.y * globeRadius * perspective;
+            projectedWords.add((
+              entry: widget.words[i],
+              pos: Offset(px, py),
+              depth: r.z,
+            ));
+          }
+          projectedWords.sort((a, b) => a.depth.compareTo(b.depth));
         }
 
-        // Draw back-to-front so nearer words sit on top naturally
-        projectedWords.sort((a, b) => a.depth.compareTo(b.depth));
-
-        // Project inner 3D icosahedron crystal vertices
         final projectedCore = _icoVerts.map((v) {
-          final r = _rotate(v);
+          final r = _rot.transform(v);
           final perspective = 2.6 / (2.6 - r.z * 0.55);
           return (
             Offset(
@@ -212,30 +243,38 @@ class _WordConstellationState extends State<WordConstellation>
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onPanStart: (_) {
-            _dragging = true;
-            _ticker.stop();
-          },
-          onPanUpdate: (details) {
-            setState(() {
-              _rotY += details.delta.dx * 0.009;
-              _rotX = (_rotX - details.delta.dy * 0.009).clamp(-1.1, 1.1);
-              _velY = (details.delta.dx * 0.0065).clamp(-0.08, 0.08);
-              _velX = (-details.delta.dy * 0.0065).clamp(-0.08, 0.08);
-            });
-          },
-          onPanEnd: (_) {
-            _dragging = false;
-            _wakeUp();
-          },
-          onPanCancel: () {
-            _dragging = false;
-            _wakeUp();
-          },
+          onPanStart: widget.isLaunching
+              ? null
+              : (_) {
+                  _dragging = true;
+                  _ticker.stop();
+                },
+          onPanUpdate: widget.isLaunching
+              ? null
+              : (details) {
+                  final dY = details.delta.dx * 0.0095;
+                  final dX = -details.delta.dy * 0.0095;
+                  setState(() {
+                    _applyIncrementalRotation(dX, dY);
+                    _velY = (details.delta.dx * 0.0065).clamp(-0.09, 0.09);
+                    _velX = (-details.delta.dy * 0.0065).clamp(-0.09, 0.09);
+                  });
+                },
+          onPanEnd: widget.isLaunching
+              ? null
+              : (_) {
+                  _dragging = false;
+                  _wakeUp();
+                },
+          onPanCancel: widget.isLaunching
+              ? null
+              : () {
+                  _dragging = false;
+                  _wakeUp();
+                },
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // 3D Crystal Icosahedron Core + Constellation Orbit Lines
               Positioned.fill(
                 child: CustomPaint(
                   painter: _Globe3DPainter(
@@ -248,96 +287,105 @@ class _WordConstellationState extends State<WordConstellation>
                         .toList(),
                     accent: accent,
                     isDark: isDark,
+                    wordsOpacity: wordsOpacity,
                   ),
                 ),
               ),
 
-              // 3D Projected Tappable Word Labels
-              for (final item in projectedWords)
-                Builder(
-                  builder: (_) {
-                    final norm = ((item.depth + 1) / 2).clamp(0.0, 1.0);
-                    final fontSize = 12.5 + norm * 9.5; // 12.5 .. 22.0
-                    final opacity = 0.28 + norm * 0.72;
-                    return Positioned(
-                      left: (item.pos.dx - 70).clamp(0.0, math.max(0.0, w - 140)),
-                      top: (item.pos.dy - 16).clamp(0.0, math.max(0.0, h - 32)),
-                      width: 140,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          SpeechService.speak(item.entry.word);
-                          widget.onTapWord(item.entry);
-                        },
-                        child: Text(
-                          item.entry.word,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: fontSize,
-                            fontWeight:
-                                norm > 0.65 ? FontWeight.w700 : FontWeight.w500,
-                            letterSpacing: -0.25,
-                            color: primary.withOpacity(opacity),
+              if (wordsOpacity > 0.01)
+                for (final item in projectedWords)
+                  Builder(
+                    builder: (_) {
+                      final norm = ((item.depth + 1) / 2).clamp(0.0, 1.0);
+                      final fontSize = 12.5 + norm * 9.5;
+                      final opacity = (0.28 + norm * 0.72) * wordsOpacity;
+                      return Positioned(
+                        left:
+                            (item.pos.dx - 70).clamp(0.0, math.max(0.0, w - 140)),
+                        top:
+                            (item.pos.dy - 16).clamp(0.0, math.max(0.0, h - 32)),
+                        width: 140,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            SpeechService.speak(item.entry.word);
+                            widget.onTapWord(item.entry);
+                          },
+                          child: Text(
+                            item.entry.word,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: fontSize,
+                              fontWeight: norm > 0.65
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              letterSpacing: -0.25,
+                              color: primary.withOpacity(opacity),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
 
-              // Subtle bottom-left hint + refresh pill
-              Positioned(
-                left: 2,
-                bottom: 0,
-                child: GestureDetector(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    widget.onRefresh();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: isDark
-                          ? Colors.white.withOpacity(0.07)
-                          : Colors.white.withOpacity(0.62),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withOpacity(0.12)
-                            : Colors.white.withOpacity(0.90),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.threed_rotation_rounded,
-                          size: 13.5,
-                          color:
-                              isDark ? AppColors.primaryLight : AppColors.primary,
+              if (wordsOpacity > 0.2)
+                Positioned(
+                  left: 2,
+                  bottom: 0,
+                  child: Opacity(
+                    opacity: wordsOpacity,
+                    child: GestureDetector(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        _wakeUp(vy: 0.022, vx: 0.004);
+                        widget.onRefresh();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '滑动旋转 3D 词球 · 点此换词',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: isDark
+                              ? Colors.white.withOpacity(0.07)
+                              : Colors.white.withOpacity(0.62),
+                          border: Border.all(
                             color: isDark
-                                ? AppColors.darkSubText
-                                : AppColors.lightSubText,
+                                ? Colors.white.withOpacity(0.12)
+                                : Colors.white.withOpacity(0.90),
                           ),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.threed_rotation_rounded,
+                              size: 13.5,
+                              color: isDark
+                                  ? AppColors.primaryLight
+                                  : AppColors.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '任意 360° 旋转 · 点此换词',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.darkSubText
+                                    : AppColors.lightSubText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -360,8 +408,80 @@ class _Vec3 {
     return len == 0 ? this : _Vec3(x / len, y / len, z / len);
   }
 
-  _Vec3 operator -(_Vec3 other) =>
-      _Vec3(x - other.x, y - other.y, z - other.z);
+  double dot(_Vec3 o) => x * o.x + y * o.y + z * o.z;
+
+  _Vec3 cross(_Vec3 o) => _Vec3(
+        y * o.z - z * o.y,
+        z * o.x - x * o.z,
+        x * o.y - y * o.x,
+      );
+
+  _Vec3 operator -(_Vec3 o) => _Vec3(x - o.x, y - o.y, z - o.z);
+  _Vec3 operator *(double s) => _Vec3(x * s, y * s, z * s);
+}
+
+/// 3x3 orthogonal rotation matrix supporting true unlimited 360° incremental spin.
+class _Mat3 {
+  const _Mat3(
+    this.m00,
+    this.m01,
+    this.m02,
+    this.m10,
+    this.m11,
+    this.m12,
+    this.m20,
+    this.m21,
+    this.m22,
+  );
+
+  final double m00, m01, m02;
+  final double m10, m11, m12;
+  final double m20, m21, m22;
+
+  factory _Mat3.fromEuler(double rx, double ry) {
+    final cx = math.cos(rx), sx = math.sin(rx);
+    final cy = math.cos(ry), sy = math.sin(ry);
+    // R = Rx * Ry
+    return _Mat3(
+      cy,
+      0,
+      sy,
+      sx * sy,
+      cx,
+      -sx * cy,
+      -cx * sy,
+      sx,
+      cx * cy,
+    );
+  }
+
+  _Mat3 multiply(_Mat3 b) {
+    return _Mat3(
+      m00 * b.m00 + m01 * b.m10 + m02 * b.m20,
+      m00 * b.m01 + m01 * b.m11 + m02 * b.m21,
+      m00 * b.m02 + m01 * b.m12 + m02 * b.m22,
+      m10 * b.m00 + m11 * b.m10 + m12 * b.m20,
+      m10 * b.m01 + m11 * b.m11 + m12 * b.m21,
+      m10 * b.m02 + m11 * b.m12 + m12 * b.m22,
+      m20 * b.m00 + m21 * b.m10 + m22 * b.m20,
+      m20 * b.m01 + m21 * b.m11 + m22 * b.m21,
+      m20 * b.m02 + m21 * b.m12 + m22 * b.m22,
+    );
+  }
+
+  _Vec3 transform(_Vec3 v) => _Vec3(
+        m00 * v.x + m01 * v.y + m02 * v.z,
+        m10 * v.x + m11 * v.y + m12 * v.z,
+        m20 * v.x + m21 * v.y + m22 * v.z,
+      );
+
+  _Mat3 orthonormalized() {
+    final c0 = _Vec3(m00, m10, m20).normalized();
+    var c1 = _Vec3(m01, m11, m21);
+    c1 = (c1 - c0 * c0.dot(c1)).normalized();
+    final c2 = c0.cross(c1).normalized();
+    return _Mat3(c0.x, c1.x, c2.x, c0.y, c1.y, c2.y, c0.z, c1.z, c2.z);
+  }
 }
 
 class _Globe3DPainter extends CustomPainter {
@@ -373,6 +493,7 @@ class _Globe3DPainter extends CustomPainter {
     required this.wordPoints,
     required this.accent,
     required this.isDark,
+    required this.wordsOpacity,
   });
 
   final Offset center;
@@ -382,180 +503,66 @@ class _Globe3DPainter extends CustomPainter {
   final List<(Offset, double)> wordPoints;
   final Color accent;
   final bool isDark;
+  final double wordsOpacity;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Soft radial aura behind the 3D crystal core
     final coreGlow = Paint()
       ..shader = RadialGradient(
         colors: [
-          accent.withOpacity(isDark ? 0.24 : 0.18),
+          accent.withOpacity(isDark ? 0.26 : 0.20),
           accent.withOpacity(0.0),
         ],
       ).createShader(
-        Rect.fromCircle(center: center, radius: globeRadius * 0.72),
+        Rect.fromCircle(center: center, radius: globeRadius * 0.78),
       );
-    canvas.drawCircle(center, globeRadius * 0.72, coreGlow);
+    canvas.drawCircle(center, globeRadius * 0.78, coreGlow);
 
-    // Subtle outer equatorial ring
     canvas.drawCircle(
       center,
       globeRadius * 0.96,
       Paint()
-        ..color = accent.withOpacity(isDark ? 0.10 : 0.08)
+        ..color = accent.withOpacity((isDark ? 0.12 : 0.10) * wordsOpacity)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9,
     );
 
-    // Subtle constellation links between nearby word nodes
-    final linkPaint = Paint()..strokeWidth = 0.85;
-    for (int i = 0; i < wordPoints.length; i++) {
-      final (p1, z1) = wordPoints[i];
-      for (int j = i + 1; j < wordPoints.length; j++) {
-        final (p2, z2) = wordPoints[j];
-        if ((p1 - p2).distance < globeRadius * 1.15) {
-          final depthAlpha = (((z1 + z2) * 0.25 + 0.5).clamp(0.15, 1.0)) *
-              (isDark ? 0.14 : 0.13);
-          linkPaint.color = accent.withOpacity(depthAlpha);
-          canvas.drawLine(p1, p2, linkPaint);
+    if (wordsOpacity > 0.01) {
+      final linkPaint = Paint()..strokeWidth = 0.85;
+      for (int i = 0; i < wordPoints.length; i++) {
+        final (p1, z1) = wordPoints[i];
+        for (int j = i + 1; j < wordPoints.length; j++) {
+          final (p2, z2) = wordPoints[j];
+          if ((p1 - p2).distance < globeRadius * 1.15) {
+            final depthAlpha = (((z1 + z2) * 0.25 + 0.5).clamp(0.15, 1.0)) *
+                (isDark ? 0.14 : 0.13) *
+                wordsOpacity;
+            linkPaint.color = accent.withOpacity(depthAlpha);
+            canvas.drawLine(p1, p2, linkPaint);
+          }
         }
       }
     }
 
-    // Inner 3D rotating crystal icosahedron wireframe
     final edgePaint = Paint()..strokeCap = StrokeCap.round;
     for (final (a, b) in coreEdges) {
       final (pa, za) = corePoints[a];
       final (pb, zb) = corePoints[b];
       final frontness = (((za + zb) * 0.5 + 1) * 0.5).clamp(0.0, 1.0);
       edgePaint
-        ..color = accent.withOpacity(0.14 + frontness * (isDark ? 0.55 : 0.42))
-        ..strokeWidth = 0.9 + frontness * 0.9;
+        ..color = accent.withOpacity(0.18 + frontness * (isDark ? 0.62 : 0.48))
+        ..strokeWidth = 1.0 + frontness * 1.0;
       canvas.drawLine(pa, pb, edgePaint);
     }
 
-    // Glowing vertices on the 3D crystal
     final dotPaint = Paint();
     for (final (p, z) in corePoints) {
       final frontness = ((z + 1) * 0.5).clamp(0.0, 1.0);
-      dotPaint.color = accent.withOpacity(0.22 + frontness * 0.65);
-      canvas.drawCircle(p, 1.5 + frontness * 1.6, dotPaint);
+      dotPaint.color = accent.withOpacity(0.28 + frontness * 0.65);
+      canvas.drawCircle(p, 1.6 + frontness * 1.8, dotPaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _Globe3DPainter oldDelegate) => true;
-}
-
-/// Seamless 3D spinning crystal splash widget shown during app startup/loading.
-/// Continuously rotates until the home screen is ready, then hands off smoothly
-/// to the interactive 3D Word Globe.
-class SpinningCrystalSplash extends StatefulWidget {
-  const SpinningCrystalSplash({
-    super.key,
-    required this.statusText,
-  });
-
-  final String statusText;
-
-  @override
-  State<SpinningCrystalSplash> createState() => _SpinningCrystalSplashState();
-}
-
-class _SpinningCrystalSplashState extends State<SpinningCrystalSplash>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 6),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF60B5FF) : const Color(0xFF2563EB);
-    final subColor = isDark ? AppColors.darkSubText : AppColors.lightSubText;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 170,
-            height: 170,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) {
-                final angleY = _controller.value * 2 * math.pi;
-                final angleX = 0.32 + 0.14 * math.sin(angleY);
-                final verts = _WordConstellationState._icoVerts;
-                final edges = _WordConstellationState._icoEdges;
-
-                final cosY = math.cos(angleY);
-                final sinY = math.sin(angleY);
-                final cosX = math.cos(angleX);
-                final sinX = math.sin(angleX);
-
-                final center = const Offset(85, 85);
-                const radius = 58.0;
-
-                final projected = verts.map((v) {
-                  final x1 = v.x * cosY + v.z * sinY;
-                  final z1 = -v.x * sinY + v.z * cosY;
-                  final y2 = v.y * cosX - z1 * sinX;
-                  final z2 = v.y * sinX + z1 * cosX;
-                  final persp = 2.6 / (2.6 - z2 * 0.55);
-                  return (
-                    Offset(
-                      center.dx + x1 * radius * persp,
-                      center.dy + y2 * radius * persp,
-                    ),
-                    z2,
-                  );
-                }).toList();
-
-                return CustomPaint(
-                  painter: _Globe3DPainter(
-                    center: center,
-                    globeRadius: 76,
-                    corePoints: projected,
-                    coreEdges: edges,
-                    wordPoints: const [],
-                    accent: accent,
-                    isDark: isDark,
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '词迹',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2.0,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            widget.statusText,
-            style: TextStyle(fontSize: 12.5, color: subColor),
-          ),
-        ],
-      ),
-    );
-  }
 }
