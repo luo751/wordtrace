@@ -27,6 +27,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
   static const Color _textSub = Color(0xFF94A3B8);
 
   late final TextEditingController _streakCtrl;
+  late final TextEditingController _totalDaysCtrl;
   late final TextEditingController _learnedCtrl;
   late final TextEditingController _dateStudiedCtrl;
   late final TextEditingController _dateReviewedCtrl;
@@ -45,6 +46,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
 
     final repo = context.read<AppRepository>();
     _streakCtrl = TextEditingController(text: '${repo.streakDays}');
+    _totalDaysCtrl = TextEditingController(text: '${repo.totalCheckinDays}');
     _learnedCtrl = TextEditingController(text: '${repo.bookLearnedWords}');
     _dateStudiedCtrl = TextEditingController();
     _dateReviewedCtrl = TextEditingController();
@@ -57,6 +59,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
   @override
   void dispose() {
     _streakCtrl.dispose();
+    _totalDaysCtrl.dispose();
     _learnedCtrl.dispose();
     _dateStudiedCtrl.dispose();
     _dateReviewedCtrl.dispose();
@@ -77,6 +80,7 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
 
   void _syncSummaryInputs(AppRepository repo) {
     _streakCtrl.text = '${repo.streakDays}';
+    _totalDaysCtrl.text = '${repo.totalCheckinDays}';
     _learnedCtrl.text = '${repo.bookLearnedWords}';
     _loadDateFields(repo, _selectedDate);
   }
@@ -612,6 +616,46 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
             children: [
               Expanded(
                 child: _ObsidianInput(
+                  controller: _totalDaysCtrl,
+                  label: '目标累计已打卡天数',
+                  isNumber: true,
+                ),
+              ),
+              const SizedBox(width: 10),
+              _ObsidianButton(
+                label: '同步累计',
+                color: _amber,
+                onTap: () => _applyTotalDays(
+                  repo,
+                  int.tryParse(_totalDaysCtrl.text) ?? repo.totalCheckinDays,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ObsidianButton(
+                label: '累计 +10 天',
+                color: _amber,
+                onTap: () => _applyTotalDays(repo, repo.totalCheckinDays + 10),
+              ),
+              _ObsidianButton(
+                label: '累计 +30 天',
+                color: _amber,
+                onTap: () => _applyTotalDays(repo, repo.totalCheckinDays + 30),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(color: Colors.white.withOpacity(0.08), height: 1),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _ObsidianInput(
                   controller: _learnedCtrl,
                   label: '目标已背词数 (0~${repo.bookTotalWords})',
                   isNumber: true,
@@ -660,6 +704,16 @@ class _HackerConsolePageState extends State<HackerConsolePage> {
     if (!mounted) return;
     setState(() => _syncSummaryInputs(repo));
     _appendLog('连续打卡已设为 ${res.streakDays} 天（同步补齐 +${res.wordsSynced} 词）');
+  }
+
+  Future<void> _applyTotalDays(AppRepository repo, int totalDays) async {
+    final res = await repo.hackSetConsistentTotalCheckins(totalDays);
+    if (!mounted) return;
+    setState(() => _syncSummaryInputs(repo));
+    final sign = res.wordsDelta >= 0 ? '+${res.wordsDelta}' : '${res.wordsDelta}';
+    _appendLog(
+      '累计已打卡已同步为 ${res.totalDays} 天（连胜 ${res.streakDays} 天，已背 $sign 词）',
+    );
   }
 
   Future<void> _applyLearned(AppRepository repo, int count) async {

@@ -1160,4 +1160,91 @@ class AppRepository extends ChangeNotifier {
     await refreshDashboard();
     return (wordsDelta: actualWordDelta, streakDays: _streakDays);
   }
+
+  /// Set exact total check-in days across history while keeping
+  /// streakDays <= totalCheckinDays and syncing learned word count consistently.
+  Future<({int totalDays, int streakDays, int wordsDelta})>
+      hackSetConsistentTotalCheckins(int targetTotal) async {
+    final db = _db!;
+    final safeTarget = targetTotal.clamp(0, 3650);
+    final currentTotal = _totalCheckinDays;
+    final diff = safeTarget - currentTotal;
+    if (diff == 0) {
+      return (
+        totalDays: _totalCheckinDays,
+        streakDays: _streakDays,
+        wordsDelta: 0,
+      );
+    }
+
+    int wordDeltaNeeded = 0;
+    if (diff > 0) {
+      // Pick [diff] unchecked dates before the current streak gap so we don't accidentally alter streakDays
+      final now = DateTime.now();
+      var cursor = now.subtract(Duration(days: _streakDays + 2));
+      int added = 0;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        while (added < diff) {
+          final key = formatDateKey(cursor);
+          final ex = _recordsByDate[key];
+          if (!(ex?.checkedIn ?? false)) {
+            final prevStudied = ex?.studiedCount ?? 0;
+            final targetStudied =
+                prevStudied >= _dailyGoal ? prevStudied : _dailyGoal;
+            wordDeltaNeeded += (targetStudied - prevStudied);
+            batch.insert(
+              'daily_records',
+              {
+                'date_key': key,
+                'studied_count': targetStudied,
+                'reviewed_count':
+                    (ex?.reviewedCount ?? 0) > 0 ? ex!.reviewedCount : (_dailyGoal ~/ 2),
+                'checked_in': 1,
+                'note': ex?.note.isNotEmpty == true ? ex!.note : '历史补录',
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            added++;
+          }
+          cursor = cursor.subtract(const Duration(days: 1));
+        }
+        await batch.commit(noResult: true);
+      });
+    } else {
+      // Remove [drop] oldest checked-in days first
+      final drop = -diff;
+      final checkedRows = await db.query(
+        'daily_records',
+        where: 'checked_in = 1',
+        orderBy: 'date_key ASC',
+        limit: drop,
+      );
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final row in checkedRows) {
+          final rec = DailyRecord.fromMap(row);
+          wordDeltaNeeded -= rec.studiedCount;
+          batch.update(
+            'daily_records',
+            {'checked_in': 0, 'studied_count': 0, 'reviewed_count': 0},
+            where: 'date_key = ?',
+            whereArgs: [rec.dateKey],
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    }
+
+    int actualWordsDelta = 0;
+    if (wordDeltaNeeded != 0) {
+      actualWordsDelta = await _adjustCurrentBookWordsBy(wordDeltaNeeded);
+    }
+    await refreshDashboard();
+    return (
+      totalDays: _totalCheckinDays,
+      streakDays: _streakDays,
+      wordsDelta: actualWordsDelta,
+    );
+  }
 }
