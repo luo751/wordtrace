@@ -1,0 +1,2 @@
+-dontwarn kotlin.jvm.internal.**
+-keep class cn.ciji.word_checkin.** { *; }
