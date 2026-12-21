@@ -10,6 +10,11 @@ enum StudyOrderMode {
   sequential,
 }
 
+enum StudyQuizMode {
+  quiz,
+  flashcard,
+}
+
 class WordBookMeta {
   const WordBookMeta({
     required this.id,

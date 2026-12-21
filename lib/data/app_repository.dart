@@ -21,6 +21,7 @@ class AppRepository extends ChangeNotifier {
   int _dailyGoal = 20;
   ThemeMode _themeMode = ThemeMode.system;
   StudyOrderMode _studyOrderMode = StudyOrderMode.important;
+  StudyQuizMode _studyQuizMode = StudyQuizMode.quiz;
 
   int _bookTotalWords = 0;
   int _bookLearnedWords = 0;
@@ -49,6 +50,7 @@ class AppRepository extends ChangeNotifier {
   int get dailyGoal => _dailyGoal;
   ThemeMode get themeMode => _themeMode;
   StudyOrderMode get studyOrderMode => _studyOrderMode;
+  StudyQuizMode get studyQuizMode => _studyQuizMode;
   bool get prioritizeImportant => _studyOrderMode == StudyOrderMode.important;
 
   int get bookTotalWords => _bookTotalWords;
@@ -83,6 +85,9 @@ class AppRepository extends ChangeNotifier {
     final orderIdx = _prefs?.getInt('study_order_mode') ?? 0;
     _studyOrderMode =
         StudyOrderMode.values[orderIdx.clamp(0, StudyOrderMode.values.length - 1)];
+    final quizIdx = _prefs?.getInt('study_quiz_mode') ?? 0;
+    _studyQuizMode =
+        StudyQuizMode.values[quizIdx.clamp(0, StudyQuizMode.values.length - 1)];
     final themeIndex = _prefs?.getInt('theme_mode') ?? 0;
     _themeMode = ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
 
@@ -353,6 +358,42 @@ class AppRepository extends ChangeNotifier {
       ThemeMode.dark => ThemeMode.system,
     };
     await setThemeMode(next);
+  }
+
+  Future<void> setStudyQuizMode(StudyQuizMode mode) async {
+    _studyQuizMode = mode;
+    await _prefs?.setInt('study_quiz_mode', mode.index);
+    notifyListeners();
+  }
+
+  /// Fetch [count] random distractor meanings from the same book for 4-choice quiz.
+  Future<List<String>> fetchDistractorMeanings({
+    required int excludeWordId,
+    required String bookId,
+    required String correctMeaning,
+    int count = 3,
+  }) async {
+    final db = _db!;
+    final rows = await db.rawQuery(
+      '''
+      SELECT meaning FROM words
+      WHERE book_id = ? AND id != ? AND meaning != ''
+      ORDER BY RANDOM()
+      LIMIT ?
+      ''',
+      [bookId, excludeWordId, count + 6],
+    );
+    final result = <String>[];
+    final seen = <String>{correctMeaning.trim()};
+    for (final r in rows) {
+      final m = ((r['meaning'] as String?) ?? '').trim();
+      if (m.isNotEmpty && !seen.contains(m)) {
+        seen.add(m);
+        result.add(m);
+        if (result.length == count) break;
+      }
+    }
+    return result;
   }
 
   Future<void> setStudyOrderMode(StudyOrderMode mode) async {
