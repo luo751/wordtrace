@@ -67,13 +67,13 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/ciji-${{ steps.meta.outputs.version }}-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/wordtrace-${{ steps.meta.outputs.version }}-arm64.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ciji-${{ steps.meta.outputs.version }}-apk
-          path: dist/ciji-${{ steps.meta.outputs.version }}-arm64.apk
+          name: wordtrace-${{ steps.meta.outputs.version }}-apk
+          path: dist/wordtrace-${{ steps.meta.outputs.version }}-arm64.apk
           retention-days: 30
 
       - name: Publish GitHub Release (on v* tag)
@@ -83,9 +83,9 @@ jobs:
           name: "词迹 ${{ steps.meta.outputs.version }}"
           generate_release_notes: true
           body: |
-            ### 词迹 ${{ steps.meta.outputs.version }}
-            直接点击下方 **`ciji-${{ steps.meta.outputs.version }}-arm64.apk`** 下载并安装到安卓手机即可（无需解压）。
+            ### 词迹 (WordTrace) ${{ steps.meta.outputs.version }}
+            直接点击下方 **`wordtrace-${{ steps.meta.outputs.version }}-arm64.apk`** 下载并安装到安卓手机即可（无需解压）。
 
             详细更新内容请查看 [CHANGELOG.md](CHANGELOG.md)。
           files: |
-            dist/ciji-${{ steps.meta.outputs.version }}-arm64.apk
+            dist/wordtrace-${{ steps.meta.outputs.version }}-arm64.apk
