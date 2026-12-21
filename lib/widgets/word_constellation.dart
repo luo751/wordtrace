@@ -446,3 +446,116 @@ class _Globe3DPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _Globe3DPainter oldDelegate) => true;
 }
+
+/// Seamless 3D spinning crystal splash widget shown during app startup/loading.
+/// Continuously rotates until the home screen is ready, then hands off smoothly
+/// to the interactive 3D Word Globe.
+class SpinningCrystalSplash extends StatefulWidget {
+  const SpinningCrystalSplash({
+    super.key,
+    required this.statusText,
+  });
+
+  final String statusText;
+
+  @override
+  State<SpinningCrystalSplash> createState() => _SpinningCrystalSplashState();
+}
+
+class _SpinningCrystalSplashState extends State<SpinningCrystalSplash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark ? const Color(0xFF60B5FF) : const Color(0xFF2563EB);
+    final subColor = isDark ? AppColors.darkSubText : AppColors.lightSubText;
+
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 170,
+            height: 170,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (_, __) {
+                final angleY = _controller.value * 2 * math.pi;
+                final angleX = 0.32 + 0.14 * math.sin(angleY);
+                final verts = _WordConstellationState._icoVerts;
+                final edges = _WordConstellationState._icoEdges;
+
+                final cosY = math.cos(angleY);
+                final sinY = math.sin(angleY);
+                final cosX = math.cos(angleX);
+                final sinX = math.sin(angleX);
+
+                final center = const Offset(85, 85);
+                const radius = 58.0;
+
+                final projected = verts.map((v) {
+                  final x1 = v.x * cosY + v.z * sinY;
+                  final z1 = -v.x * sinY + v.z * cosY;
+                  final y2 = v.y * cosX - z1 * sinX;
+                  final z2 = v.y * sinX + z1 * cosX;
+                  final persp = 2.6 / (2.6 - z2 * 0.55);
+                  return (
+                    Offset(
+                      center.dx + x1 * radius * persp,
+                      center.dy + y2 * radius * persp,
+                    ),
+                    z2,
+                  );
+                }).toList();
+
+                return CustomPaint(
+                  painter: _Globe3DPainter(
+                    center: center,
+                    globeRadius: 76,
+                    corePoints: projected,
+                    coreEdges: edges,
+                    wordPoints: const [],
+                    accent: accent,
+                    isDark: isDark,
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            '词迹',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2.0,
+              color: isDark ? AppColors.darkText : AppColors.lightText,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.statusText,
+            style: TextStyle(fontSize: 12.5, color: subColor),
+          ),
+        ],
+      ),
+    );
+  }
+}

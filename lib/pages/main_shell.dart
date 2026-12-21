@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../app_theme.dart';
 import '../data/app_repository.dart';
 import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/word_constellation.dart';
 import 'checkin_page.dart';
 import 'favorites_page.dart';
 import 'review_page.dart';
@@ -20,25 +20,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    Future<void>.delayed(const Duration(seconds: 3), _silentCheckUpdate);
-  }
-
-  Future<void> _silentCheckUpdate() async {
-    if (!mounted) return;
-    final res = await UpdateService.checkForUpdate();
-    if (!mounted) return;
-    if (res.hasUpdate && res.latest != null) {
-      await showUpdateDialog(
-        context,
-        currentVersion: res.currentVersion,
-        release: res.latest!,
-      );
-    }
-  }
+  bool _minSplashDone = false;
 
   static const _navItems = [
     LiquidNavItem(
@@ -64,58 +46,70 @@ class _MainShellState extends State<MainShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // Brief smooth 3D crystal spin on launch, then seamless handoff to home globe
+    Future<void>.delayed(const Duration(milliseconds: 850), () {
+      if (mounted) setState(() => _minSplashDone = true);
+    });
+    Future<void>.delayed(const Duration(seconds: 3), _silentCheckUpdate);
+  }
+
+  Future<void> _silentCheckUpdate() async {
+    if (!mounted) return;
+    final res = await UpdateService.checkForUpdate();
+    if (!mounted) return;
+    if (res.hasUpdate && res.latest != null) {
+      await showUpdateDialog(
+        context,
+        currentVersion: res.currentVersion,
+        release: res.latest!,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final repo = context.watch<AppRepository>();
+    final showSplash = repo.loading || !_minSplashDone;
 
     return Scaffold(
       extendBody: true,
       body: LiquidAuroraBackground(
         accentHero: _index == 0,
-        child: repo.loading
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: LiquidGlassSurface(
-                    borderRadius: 28,
-                    blur: 22,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 26,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 520),
+          switchInCurve: Curves.easeOutQuart,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+              child: child,
+            ),
+          ),
+          child: showSplash
+              ? SpinningCrystalSplash(
+                  key: const ValueKey('crystal_splash'),
+                  statusText: repo.loading ? repo.initHint : 'WordTrace',
+                )
+              : IndexedStack(
+                  key: const ValueKey('main_tabs'),
+                  index: _index,
+                  children: [
+                    StudyPage(
+                      onJumpToReview: () => setState(() => _index = 1),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          repo.initHint,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                    ReviewPage(
+                      onJumpToStudy: () => setState(() => _index = 0),
                     ),
-                  ),
+                    const CheckinPage(),
+                    const FavoritesPage(),
+                  ],
                 ),
-              )
-            : IndexedStack(
-                index: _index,
-                children: [
-                  StudyPage(
-                    onJumpToReview: () => setState(() => _index = 1),
-                  ),
-                  ReviewPage(
-                    onJumpToStudy: () => setState(() => _index = 0),
-                  ),
-                  const CheckinPage(),
-                  const FavoritesPage(),
-                ],
-              ),
+        ),
       ),
-      bottomNavigationBar: repo.loading
+      bottomNavigationBar: showSplash
           ? null
           : LiquidGlassNavBar(
               items: _navItems,
