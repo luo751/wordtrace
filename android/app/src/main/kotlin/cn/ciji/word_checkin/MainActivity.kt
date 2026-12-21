@@ -1,15 +1,21 @@
 package cn.ciji.word_checkin
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.Locale
 
 class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
-    private val channelName = "cn.ciji.word_checkin/speech"
+    private val speechChannelName = "cn.ciji.word_checkin/speech"
+    private val updaterChannelName = "cn.ciji.word_checkin/updater"
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
@@ -20,8 +26,6 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     }
 
     /// Adapt to Variable Refresh Rate (LTPO 1-120Hz) and high-refresh Android displays.
-    /// Requests the highest peak refresh mode while allowing the OS compositor to
-    /// dynamically scale refresh rate down when static (saving battery & avoiding jank).
     private fun enableHighRefreshRate() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         try {
@@ -42,8 +46,6 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
 
             if (bestMode != null) {
                 val params = window.attributes
-                // On Android 11+ (API 30+), setting preferredRefreshRate lets LTPO/VRR
-                // ramp smoothly up to peak Hz during touch/scroll and drop when idle.
                 params.preferredRefreshRate = bestMode.refreshRate
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
                     bestMode.modeId != currentMode.modeId
@@ -68,7 +70,8 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, speechChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "speak" -> {
@@ -89,6 +92,71 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updaterChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppVersion" -> {
+                        try {
+                            val pInfo = packageManager.getPackageInfo(packageName, 0)
+                            result.success(pInfo.versionName ?: "2.6.0")
+                        } catch (_: Exception) {
+                            result.success("2.6.0")
+                        }
+                    }
+                    "getCacheDir" -> {
+                        result.success(cacheDir.absolutePath)
+                    }
+                    "installApk" -> {
+                        val apkPath = call.argument<String>("path")
+                        if (apkPath.isNullOrEmpty()) {
+                            result.success("invalid_path")
+                            return@setMethodCallHandler
+                        }
+                        val status = launchApkInstaller(apkPath)
+                        result.success(status)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun launchApkInstaller(apkPath: String): String {
+        val file = File(apkPath)
+        if (!file.exists()) return "file_not_found"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            try {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                )
+                permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(permIntent)
+                return "permission_required"
+            } catch (_: Exception) {
+                // Fall through to normal install intent
+            }
+        }
+
+        return try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            "ok"
+        } catch (e: Exception) {
+            "error:${e.message}"
+        }
     }
 
     override fun onDestroy() {

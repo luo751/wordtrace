@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../app_theme.dart';
 import '../data/app_repository.dart';
+import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/update_dialog.dart';
 import 'checkin_page.dart';
 import 'favorites_page.dart';
 import 'review_page.dart';
@@ -18,6 +20,25 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(seconds: 3), _silentCheckUpdate);
+  }
+
+  Future<void> _silentCheckUpdate() async {
+    if (!mounted) return;
+    final res = await UpdateService.checkForUpdate();
+    if (!mounted) return;
+    if (res.hasUpdate && res.latest != null) {
+      await showUpdateDialog(
+        context,
+        currentVersion: res.currentVersion,
+        release: res.latest!,
+      );
+    }
+  }
 
   static const _navItems = [
     LiquidNavItem(

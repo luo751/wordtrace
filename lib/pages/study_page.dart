@@ -8,8 +8,10 @@ import '../app_theme.dart';
 import '../data/app_repository.dart';
 import '../models.dart';
 import '../services/speech_service.dart';
+import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/recall_buttons.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/word_detail_card.dart';
 import 'word_search_page.dart';
 
@@ -677,11 +679,73 @@ class StudyPage extends StatelessWidget {
                   );
                 }).toList(),
               ),
+              const SizedBox(height: 18),
+              Divider(color: Colors.grey.withOpacity(0.22), height: 1),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: LiquidGlassButton(
+                  borderRadius: 16,
+                  tintColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _manualCheckUpdate(context);
+                  },
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.system_update_rounded,
+                          size: 18, color: AppColors.primary),
+                      SizedBox(width: 7),
+                      Text(
+                        '检查词迹应用更新',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _manualCheckUpdate(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('正在检查最新版本…'),
+          duration: Duration(seconds: 10),
+        ),
+      );
+    final res = await UpdateService.checkForUpdate();
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+
+    if (res.errorMessage != null) {
+      messenger.showSnackBar(SnackBar(content: Text(res.errorMessage!)));
+      return;
+    }
+    if (res.hasUpdate && res.latest != null) {
+      await showUpdateDialog(
+        context,
+        currentVersion: res.currentVersion,
+        release: res.latest!,
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(content: Text('当前已是最新版本 (v${res.currentVersion})')),
+      );
+    }
   }
 }
 
