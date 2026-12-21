@@ -7,9 +7,7 @@ import '../data/app_repository.dart';
 import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/update_dialog.dart';
-import 'checkin_page.dart';
-import 'favorites_page.dart';
-import 'review_page.dart';
+import 'profile_page.dart';
 import 'study_page.dart';
 
 class MainShell extends StatefulWidget {
@@ -27,24 +25,14 @@ class _MainShellState extends State<MainShell>
 
   static const _navItems = [
     LiquidNavItem(
-      label: '学习',
-      icon: Icons.menu_book_outlined,
-      activeIcon: Icons.menu_book_rounded,
+      label: '背词',
+      icon: Icons.auto_stories_outlined,
+      activeIcon: Icons.auto_stories_rounded,
     ),
     LiquidNavItem(
-      label: '复习',
-      icon: Icons.autorenew_rounded,
-      activeIcon: Icons.autorenew_rounded,
-    ),
-    LiquidNavItem(
-      label: '打卡',
-      icon: Icons.calendar_today_outlined,
-      activeIcon: Icons.calendar_month_rounded,
-    ),
-    LiquidNavItem(
-      label: '收藏',
-      icon: Icons.star_outline_rounded,
-      activeIcon: Icons.star_rounded,
+      label: '我的',
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
     ),
   ];
 
@@ -125,15 +113,12 @@ class _MainShellState extends State<MainShell>
                   index: _index,
                   children: [
                     StudyPage(
-                      onJumpToReview: () => setState(() => _index = 1),
                       launchProgress: curved,
                       isLaunching: isLaunching,
                     ),
-                    ReviewPage(
+                    ProfilePage(
                       onJumpToStudy: () => setState(() => _index = 0),
                     ),
-                    const CheckinPage(),
-                    const FavoritesPage(),
                   ],
                 ),
                 if (repo.loading)

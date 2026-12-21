@@ -8,7 +8,9 @@ import '../models.dart';
 import '../widgets/liquid_glass.dart';
 
 class CheckinPage extends StatefulWidget {
-  const CheckinPage({super.key});
+  const CheckinPage({super.key, this.showBackButton = false});
+
+  final bool showBackButton;
 
   @override
   State<CheckinPage> createState() => _CheckinPageState();
@@ -48,6 +50,13 @@ class _CheckinPageState extends State<CheckinPage> {
           LiquidGlassHeader(
             title: '学习打卡',
             subtitle: '每一天的积累都清晰可见',
+            leading: widget.showBackButton
+                ? LiquidGlassPill(
+                    onTap: () => Navigator.pop(context),
+                    padding: const EdgeInsets.all(9),
+                    child: const Icon(Icons.arrow_back_ios_new_rounded, size: 17),
+                  )
+                : null,
           ),
           const SizedBox(height: 6),
 

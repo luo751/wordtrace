@@ -9,7 +9,9 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/word_detail_card.dart';
 
 class FavoritesPage extends StatelessWidget {
-  const FavoritesPage({super.key});
+  const FavoritesPage({super.key, this.showBackButton = false});
+
+  final bool showBackButton;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,13 @@ class FavoritesPage extends StatelessWidget {
           LiquidGlassHeader(
             title: '我的收藏',
             subtitle: favorites.isEmpty ? '重点难词可以加入这里随时巩固' : '共收藏 ${favorites.length} 个单词',
+            leading: showBackButton
+                ? LiquidGlassPill(
+                    onTap: () => Navigator.pop(context),
+                    padding: const EdgeInsets.all(9),
+                    child: const Icon(Icons.arrow_back_ios_new_rounded, size: 17),
+                  )
+                : null,
           ),
           Expanded(
             child: favorites.isEmpty

@@ -1,8 +1,8 @@
 {
-  "tag": "v3.1.6",
-  "version": "3.1.6",
-  "title": "词迹 v3.1.6",
-  "apkName": "wordtrace-v3.1.6-arm64.apk",
-  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.1.6/wordtrace-v3.1.6-arm64.apk",
-  "notes": "1. 电影级零跳变一镜到底开屏：3D 水晶从屏幕绝对正中央（与系统开屏图标位置重合）旋转启程，沿 easeOutExpo 缓动曲线平滑放大并飞移落位至主页中心。\n2. 错落感主页入场动效：3D 环绕单词从球心温柔散开，顶栏下沉、工具条右滑、书签主卡与底栏优雅上浮淡入。\n3. 统一 Android 启动底色与主页极光背景，彻底消除冷启动瞬间色差闪屏。"
+  "tag": "v3.2.0",
+  "version": "3.2.0",
+  "title": "词迹 v3.2.0",
+  "apkName": "wordtrace-v3.2.0-arm64.apk",
+  "apkUrl": "https://github.com/luo751/wordtrace/releases/download/v3.2.0/wordtrace-v3.2.0-arm64.apk",
+  "notes": "1. 极简双 Tab 架构瘦身：将原「复习 / 打卡 / 收藏」三页合并收敛至全新「我的」个人中心，常驻内存页面减半，底部导航栏升级为居中精致双 Tab 悬浮胶囊（背词 / 我的）。\n2. 首页 3D 词球全宽绝对居中：移除首页右侧竖排悬浮条（词序、主题、更新均收纳至「我的」设置组），查词入口优雅融入顶栏右侧，3D 水晶星球视觉更舒展、开屏落位零水平偏移。\n3. 全新「我的」学习档案中心：一屏总览连续打卡、累计打卡与已背词数，点击即可进入完整打卡日历、生词收藏本、艾宾浩斯复习、学习偏好设置与一键检查更新。"
 }

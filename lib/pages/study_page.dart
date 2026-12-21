@@ -5,11 +5,10 @@ import 'package:provider/provider.dart';
 import '../app_theme.dart';
 import '../data/app_repository.dart';
 import '../models.dart';
-import '../services/update_service.dart';
 import '../widgets/liquid_glass.dart';
-import '../widgets/update_dialog.dart';
 import '../widgets/word_constellation.dart';
 import 'favorites_page.dart';
+import 'review_page.dart';
 import 'study_session_page.dart';
 import 'word_search_page.dart';
 
@@ -76,22 +75,6 @@ class _StudyPageState extends State<StudyPage> {
     final bookIdx = repo.allBooks.indexWhere((b) => b.id == repo.currentBookId);
     final bookNumber = (bookIdx < 0 ? 1 : bookIdx + 1).toString().padLeft(2, '0');
 
-    final themeIcon = switch (repo.themeMode) {
-      ThemeMode.system => Icons.brightness_auto_rounded,
-      ThemeMode.light => Icons.light_mode_rounded,
-      ThemeMode.dark => Icons.dark_mode_rounded,
-    };
-    final orderIcon = switch (repo.studyOrderMode) {
-      StudyOrderMode.important => Icons.auto_awesome_rounded,
-      StudyOrderMode.random => Icons.shuffle_rounded,
-      StudyOrderMode.sequential => Icons.sort_by_alpha_rounded,
-    };
-    final orderShort = switch (repo.studyOrderMode) {
-      StudyOrderMode.important => '核心',
-      StudyOrderMode.random => '乱序',
-      StudyOrderMode.sequential => '顺序',
-    };
-
     final uiOpacity = ((widget.launchProgress - 0.52) / 0.48).clamp(0.0, 1.0);
     final uiEase = Curves.easeOutCubic.transform(uiOpacity);
 
@@ -140,8 +123,8 @@ class _StudyPageState extends State<StudyPage> {
                       ),
                       child: Text(
                         repo.todayCheckedIn
-                            ? '✓ 今日已打卡'
-                            : '今日 ${repo.todayStudied}/${repo.dailyGoal}',
+                            ? '✓ 已打卡'
+                            : '${repo.todayStudied}/${repo.dailyGoal}',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -153,6 +136,22 @@ class _StudyPageState extends State<StudyPage> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    LiquidGlassPill(
+                      onTap: () => Navigator.of(context).push(
+                        LiquidPageRoute(
+                          builder: (_) => const WordSearchPage(),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.primaryLight
+                            : AppColors.primary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -160,82 +159,14 @@ class _StudyPageState extends State<StudyPage> {
             ),
             const SizedBox(height: 8),
 
-            // 2. Upper Stage: Seamless 3D Word Globe (flies from screen center to home slot)
+            // 2. Upper Stage: Full-width centered 3D Word Globe
             Expanded(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    right: 52,
-                    child: WordConstellation(
-                      words: _globeWords,
-                      onTapWord: (w) => showWordPreviewSheet(context, w),
-                      onRefresh: _loadGlobeWords,
-                      launchProgress: widget.launchProgress,
-                      isLaunching: widget.isLaunching,
-                    ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 12,
-                    child: IgnorePointer(
-                      ignoring: uiOpacity < 0.9,
-                      child: Transform.translate(
-                        offset: Offset(20 * (1 - uiEase), 0),
-                        child: Opacity(
-                          opacity: uiOpacity,
-                          child: _FloatingUtilityRail(
-                          items: [
-                            _RailAction(
-                              icon: Icons.search_rounded,
-                              label: '查词',
-                              onTap: () => Navigator.of(context).push(
-                                LiquidPageRoute(
-                                  builder: (_) => const WordSearchPage(),
-                                ),
-                              ),
-                            ),
-                            _RailAction(
-                              icon: orderIcon,
-                              label: orderShort,
-                              onTap: () async {
-                                final next = await repo.cycleStudyOrderMode();
-                                if (!context.mounted) return;
-                                final tip = switch (next) {
-                                  StudyOrderMode.important =>
-                                    '背词顺序：核心必考词优先',
-                                  StudyOrderMode.random => '背词顺序：全词库乱序',
-                                  StudyOrderMode.sequential =>
-                                    '背词顺序：A-Z 字母顺序',
-                                };
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: Text(tip),
-                                      duration:
-                                          const Duration(milliseconds: 1100),
-                                    ),
-                                  );
-                              },
-                            ),
-                            _RailAction(
-                              icon: themeIcon,
-                              label: '主题',
-                              onTap: () => repo.cycleThemeMode(),
-                            ),
-                            _RailAction(
-                              icon: Icons.system_update_rounded,
-                              label: '更新',
-                              onTap: () => _manualCheckUpdate(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  ),
-                ],
+              child: WordConstellation(
+                words: _globeWords,
+                onTapWord: (w) => showWordPreviewSheet(context, w),
+                onRefresh: _loadGlobeWords,
+                launchProgress: widget.launchProgress,
+                isLaunching: widget.isLaunching,
               ),
             ),
             const SizedBox(height: 12),
@@ -560,13 +491,43 @@ class _StudyPageState extends State<StudyPage> {
     AppRepository repo,
   ) async {
     if (repo.dueReviewCount == 0) {
-      widget.onJumpToReview?.call();
+      if (widget.onJumpToReview != null) {
+        widget.onJumpToReview!();
+      } else {
+        await Navigator.of(context).push(
+          LiquidPageRoute(
+            builder: (ctx) => Scaffold(
+              body: LiquidAuroraBackground(
+                child: ReviewPage(
+                  showBackButton: true,
+                  onJumpToStudy: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return;
     }
     final words = await repo.fetchDueReviewWords();
     if (!context.mounted) return;
     if (words.isEmpty) {
-      widget.onJumpToReview?.call();
+      if (widget.onJumpToReview != null) {
+        widget.onJumpToReview!();
+      } else {
+        await Navigator.of(context).push(
+          LiquidPageRoute(
+            builder: (ctx) => Scaffold(
+              body: LiquidAuroraBackground(
+                child: ReviewPage(
+                  showBackButton: true,
+                  onJumpToStudy: () => Navigator.of(ctx).pop(),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return;
     }
     await Navigator.of(context).push(
@@ -764,37 +725,6 @@ class _StudyPageState extends State<StudyPage> {
       ),
     );
   }
-
-  Future<void> _manualCheckUpdate(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('正在检查最新版本…'),
-          duration: Duration(seconds: 10),
-        ),
-      );
-    final res = await UpdateService.checkForUpdate();
-    if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-
-    if (res.errorMessage != null) {
-      messenger.showSnackBar(SnackBar(content: Text(res.errorMessage!)));
-      return;
-    }
-    if (res.hasUpdate && res.latest != null) {
-      await showUpdateDialog(
-        context,
-        currentVersion: res.currentVersion,
-        release: res.latest!,
-      );
-    } else {
-      messenger.showSnackBar(
-        SnackBar(content: Text('当前已是最新版本 (v${res.currentVersion})')),
-      );
-    }
-  }
 }
 
 class _StatusBadgePill extends StatelessWidget {
@@ -860,91 +790,6 @@ class _StatusBadgePill extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _RailAction {
-  const _RailAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-}
-
-class _FloatingUtilityRail extends StatelessWidget {
-  const _FloatingUtilityRail({required this.items});
-
-  final List<_RailAction> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: 48,
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        color: isDark
-            ? Colors.white.withOpacity(0.08)
-            : Colors.white.withOpacity(0.55),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withOpacity(0.14)
-              : Colors.white.withOpacity(0.88),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(items.length, (i) {
-          final item = items[i];
-          return Padding(
-            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 12),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                item.onTap();
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isDark
-                          ? Colors.white.withOpacity(0.10)
-                          : Colors.white.withOpacity(0.85),
-                    ),
-                    child: Icon(
-                      item.icon,
-                      size: 17,
-                      color: isDark ? AppColors.primaryLight : AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    item.label,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: isDark
-                          ? AppColors.darkSubText
-                          : AppColors.lightSubText,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
     );
   }
 }

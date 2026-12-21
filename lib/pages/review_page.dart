@@ -7,9 +7,10 @@ import '../widgets/liquid_glass.dart';
 import 'study_page.dart';
 
 class ReviewPage extends StatelessWidget {
-  const ReviewPage({super.key, this.onJumpToStudy});
+  const ReviewPage({super.key, this.onJumpToStudy, this.showBackButton = false});
 
   final VoidCallback? onJumpToStudy;
+  final bool showBackButton;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +27,13 @@ class ReviewPage extends StatelessWidget {
           LiquidGlassHeader(
             title: '单词复习',
             subtitle: '${repo.currentBook.name} · 按艾宾浩斯记忆曲线安排',
+            leading: showBackButton
+                ? LiquidGlassPill(
+                    onTap: () => Navigator.pop(context),
+                    padding: const EdgeInsets.all(9),
+                    child: const Icon(Icons.arrow_back_ios_new_rounded, size: 17),
+                  )
+                : null,
           ),
           const SizedBox(height: 8),
 
